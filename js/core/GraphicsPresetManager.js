@@ -39,10 +39,10 @@ export const GRAPHICS_PRESETS = Object.freeze({
     id: 'MEDIUM',
     label: 'SEDANG',
     targetFps: 60,
-    renderScale: 1.0,
+    renderScale: 0.95,
     minScale: 0.75,
-    shadows: 'medium',
-    shadowMapSize: 1024,
+    shadows: 'low',
+    shadowMapSize: 512,
     shadowRadius: 32,
     bloom: false,
     outline: true,
@@ -64,19 +64,19 @@ export const GRAPHICS_PRESETS = Object.freeze({
     id: 'HIGH',
     label: 'TINGGI',
     targetFps: 60,
-    renderScale: 1.25,
+    renderScale: 1.0,
     minScale: 0.80,
-    shadows: 'high',
-    shadowMapSize: 2048,
+    shadows: 'medium',
+    shadowMapSize: 1024,
     shadowRadius: 48,
-    bloom: true,
+    bloom: false,
     outline: true,
     waterQuality: 'high',
     foliageDensity: 0.85,
     grassCount: 14000,
     flowerCount: 4000,
     particleDensity: 0.85,
-    maxTextureSize: 2048,
+    maxTextureSize: 1024,
     footIK: true,
     renderDistanceTier: 'far',
     cameraFar: 3600,
@@ -89,10 +89,10 @@ export const GRAPHICS_PRESETS = Object.freeze({
     id: 'ULTRA',
     label: 'ULTRA',
     targetFps: 120,
-    renderScale: 1.50,
-    minScale: 0.90,
+    renderScale: 1.15,
+    minScale: 0.85,
     shadows: 'high',
-    shadowMapSize: 2048,
+    shadowMapSize: 1024,
     shadowRadius: 64,
     bloom: true,
     outline: true,
@@ -101,7 +101,7 @@ export const GRAPHICS_PRESETS = Object.freeze({
     grassCount: 36000,
     flowerCount: 9000,
     particleDensity: 1.0,
-    maxTextureSize: 4096,
+    maxTextureSize: 2048,
     footIK: true,
     renderDistanceTier: 'ultra',
     cameraFar: 7500,
@@ -375,7 +375,8 @@ class GraphicsPresetManagerService {
         ? this.currentScaleFactor
         : Number(this.settings.renderScaleValue || 1.0);
 
-    const cappedDpr = Math.max(0.6, Math.min(nativeDpr * targetScale, this.settings.batterySaver ? 1.0 : 2.0));
+    const maxAllowedDpr = (this.settings.batterySaver || base.id === 'LOW') ? 1.0 : base.id === 'ULTRA' ? 1.5 : 1.25;
+    const cappedDpr = Math.max(0.6, Math.min(nativeDpr * targetScale, maxAllowedDpr));
 
     this.activeConfig = {
       ...base,
@@ -402,6 +403,10 @@ class GraphicsPresetManagerService {
       this.renderer.shadowMap.enabled = this.activeConfig.shadowMapSize > 0;
       this.renderer.toneMapping =
         this.activeConfig.toneMapping === 'cinematic' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+    }
+
+    if (typeof window !== 'undefined') {
+      window.__RAPSONYX_MAX_TEX_SIZE__ = this.activeConfig.maxTextureSize || 1024;
     }
 
     document.documentElement.style.setProperty('--hud-scale', String(this.settings.hudScale || 1.0));

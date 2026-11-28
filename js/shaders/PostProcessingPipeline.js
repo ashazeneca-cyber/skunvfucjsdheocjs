@@ -33,9 +33,10 @@ export class PostProcessingPipeline {
     if (!this.composer) {
       const rt = new THREE.WebGLRenderTarget(width, height, {
         type: THREE.HalfFloatType,
-        samples: 4
+        samples: 0
       });
       this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.setPixelRatio(Math.min(this.renderer?.getPixelRatio?.() || 1, 1.25));
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
@@ -49,6 +50,7 @@ export class PostProcessingPipeline {
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(this.outputPass);
     } else {
+      this.composer.setPixelRatio(Math.min(this.renderer?.getPixelRatio?.() || 1, 1.25));
       this.resize(width, height);
     }
   }

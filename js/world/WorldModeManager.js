@@ -50,16 +50,21 @@ export class WorldModeManager {
     this.lighting.applyPreset(mapCfg.atmosphere || 'rapsonyx_day', presetCfg);
     this.lighting.applyModeExposure(mapCfg.mode, presetCfg.toneMapping);
     this.renderDistance.applyTier(presetCfg.renderDistanceTier, this.renderer, this.lighting);
-    await this.lighting.applyEnvironmentIBL(mapCfg.iblAlias, presetCfg.ibLMode);
+    const useIblMode = mapCfg.id === 'lobby_terrarium' ? 'pmrem' : presetCfg.ibLMode;
+    await this.lighting.applyEnvironmentIBL(mapCfg.iblAlias, useIblMode);
 
     if (mapCfg.id === 'lobby_terrarium') {
+      if (this.renderer) this.renderer.shadowMap.enabled = false;
       await this._loadLobby(mapCfg, onProgress);
-    } else if (mapCfg.id === 'sandbox_open_world') {
-      await this._loadOpenWorld11km(mapCfg, onProgress);
-    } else if (mapCfg.id === 'sandbox_valley') {
-      await this._loadValleySandbox(mapCfg, onProgress);
     } else {
-      await this._loadArena(mapCfg, onProgress);
+      if (this.renderer) this.renderer.shadowMap.enabled = (presetCfg.shadowMapSize || 0) > 0;
+      if (mapCfg.id === 'sandbox_open_world') {
+        await this._loadOpenWorld11km(mapCfg, onProgress);
+      } else if (mapCfg.id === 'sandbox_valley') {
+        await this._loadValleySandbox(mapCfg, onProgress);
+      } else {
+        await this._loadArena(mapCfg, onProgress);
+      }
     }
 
     return mapCfg;
@@ -95,16 +100,11 @@ export class WorldModeManager {
       group.add(deck);
     }
 
-    // 3-Point Showcase Lighting for Lobby Character + Stand
-    this.lobbyHeroSpotLight = new THREE.SpotLight(0xfff4e0, 2.2, 18, Math.PI * 0.24, 0.45, 1.2);
-    this.lobbyHeroSpotLight.position.set(2.4, 4.8, 3.6);
-    this.lobbyHeroSpotLight.target.position.set(0, 1.0, 0);
-    group.add(this.lobbyHeroSpotLight, this.lobbyHeroSpotLight.target);
-
-    this.lobbyRimSpotLight = new THREE.SpotLight(0x5ce1ff, 1.6, 16, Math.PI * 0.3, 0.55, 1.0);
-    this.lobbyRimSpotLight.position.set(-2.6, 3.2, -3.2);
-    this.lobbyRimSpotLight.target.position.set(0, 1.1, 0);
-    group.add(this.lobbyRimSpotLight, this.lobbyRimSpotLight.target);
+    // Lightweight shadowless cyan rim fill for Lobby Showcase
+    this.lobbyRimSpotLight = new THREE.DirectionalLight(0x7dd3fc, 0.95);
+    this.lobbyRimSpotLight.position.set(-2.4, 3.0, -2.8);
+    this.lobbyRimSpotLight.castShadow = false;
+    group.add(this.lobbyRimSpotLight);
 
     this.activeWorldGroup = group;
     this.scene.add(group);

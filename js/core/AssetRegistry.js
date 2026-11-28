@@ -590,6 +590,47 @@ class AssetRegistryService {
     return url;
   }
 
+  optimizeSceneTextures(root, maxDim = 1024) {
+    if (!root || typeof document === 'undefined') return;
+    const cap = Math.max(256, Number(maxDim) || 1024);
+    const seen = new Set();
+    const texKeys = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'];
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const k of texKeys) {
+          const tex = m[k];
+          if (!tex || seen.has(tex)) continue;
+          seen.add(tex);
+          tex.anisotropy = Math.min(tex.anisotropy || 1, 2);
+          const img = tex.image;
+          if (!img) continue;
+          const w = img.naturalWidth || img.width || 0;
+          const h = img.naturalHeight || img.height || 0;
+          if (Math.max(w, h) > cap) {
+            try {
+              const ratio = cap / Math.max(w, h);
+              const cw = Math.max(2, Math.round(w * ratio));
+              const ch = Math.max(2, Math.round(h * ratio));
+              const cvs = document.createElement('canvas');
+              cvs.width = cw;
+              cvs.height = ch;
+              const ctx = cvs.getContext('2d');
+              if (ctx) {
+                ctx.drawImage(img, 0, 0, cw, ch);
+                if (typeof img.close === 'function') img.close();
+                tex.image = cvs;
+                tex.needsUpdate = true;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    });
+  }
+
   async loadGLTF(aliasOrPath, renderer = null, options = {}) {
     const loader = await this.initLoaders(renderer);
     const rel = this.resolve(aliasOrPath);
@@ -598,7 +639,16 @@ class AssetRegistryService {
       ...options
     });
     return new Promise((resolve, reject) => {
-      loader.parse(buf, `${CDN_BASE_URL}/`, resolve, reject);
+      loader.parse(
+        buf,
+        `${CDN_BASE_URL}/`,
+        (gltf) => {
+          const maxTex = options.maxTextureSize || (typeof window !== 'undefined' && window.__RAPSONYX_MAX_TEX_SIZE__) || 1024;
+          if (gltf?.scene) this.optimizeSceneTextures(gltf.scene, maxTex);
+          resolve(gltf);
+        },
+        reject
+      );
     });
   }
 

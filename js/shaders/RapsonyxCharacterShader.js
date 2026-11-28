@@ -118,9 +118,10 @@ export class RapsonyxCharacterShader {
 
       const isFace = FACE_MESH_REGEX.test(obj.name);
       const isHair = HAIR_MESH_REGEX.test(obj.name);
+      const vCount = obj.geometry?.attributes?.position?.count || 0;
 
-      // Clean face: prevent ponytail/hair bangs from casting harsh shadow spots onto face
-      obj.castShadow = !isFace;
+      // Clean face & skip expensive 2nd/3rd skinning passes on high-poly 848K meshes
+      obj.castShadow = !isFace && vCount <= 60000;
       obj.receiveShadow = !isFace;
 
       const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -204,11 +205,12 @@ export class RapsonyxCharacterShader {
                 float sinTH = sqrt(max(0.0, 1.0 - pow(dot(hairTangent, H), 2.0)));
                 float angelRing = smoothstep(0.78, 0.92, pow(sinTH, 24.0)) * uIsHair * uFullCel * 0.42;
 
-                // Sharp view-dependent team rim light
+                // Sharp view-dependent team rim light + cheap silhouette ink darkening
                 float fresnel = pow(1.0 - max(dot(nW, vW), 0.0), 3.2);
                 float rimMask = step(0.64, fresnel) * max(ndotl, 0.18);
+                float viewContour = smoothstep(0.70, 0.92, 1.0 - max(dot(nW, vW), 0.0)) * (1.0 - uIsFace) * 0.28;
 
-                gl_FragColor.rgb = gl_FragColor.rgb * mix(1.0, celShade, 0.55)
+                gl_FragColor.rgb = gl_FragColor.rgb * mix(1.0, celShade, 0.55) * (1.0 - viewContour)
                   + gl_FragColor.rgb * sssTint * sssZone * 0.16
                   + vec3(angelRing)
                   + uTeamRim * rimMask * 0.26;
@@ -224,7 +226,7 @@ export class RapsonyxCharacterShader {
         }
       }
 
-      if (enableOutline && !isFace && obj.parent) {
+      if (enableOutline && !isFace && vCount <= 35000 && obj.parent) {
         const alreadyHasOutline = obj.parent.children.some(
           (c) => c.userData?.isRapsonyxOutline && c.geometry === obj.geometry
         );

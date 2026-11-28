@@ -244,8 +244,8 @@ class LocalAssetCacheService {
       } catch (_) {}
     }
 
-    // Incognito / tight quota fallback keeps critical assets usable in RAM
-    if (!storedPersistent || sizeBytes <= 2 * 1024 * 1024) {
+    // Incognito / tight quota fallback keeps critical assets usable in RAM only when persistent storage failed
+    if (!storedPersistent) {
       this.memoryBlobs.set(key, arrayBuffer);
     }
 

@@ -97,7 +97,7 @@ export class RapsonyxLighting {
     }
 
     if (!this.scene.background) {
-      this.scene.background = new THREE.Color(p.fogColor).lerp(new THREE.Color(0x0b0f19), 0.35);
+      this.scene.background = new THREE.Color(p.fogColor).lerp(new THREE.Color(0xcce6ff), 0.45);
     }
     return p;
   }

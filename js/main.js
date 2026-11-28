@@ -39,6 +39,8 @@ import { LobbyShowcaseUI } from './ui/LobbyShowcaseUI.js';
 import { MatchLoadingScreenUI } from './ui/MatchLoadingScreenUI.js';
 import { InGameHudUI } from './ui/InGameHudUI.js';
 
+const _camWorldDir = new THREE.Vector3();
+
 class RapsonyxGameApp {
   constructor() {
     this.canvas = document.getElementById('rapsonyx-webgl-canvas');
@@ -98,6 +100,18 @@ class RapsonyxGameApp {
 
     AssetRegistry.initLoaders(this.renderer);
     GraphicsPresetManager.attachRenderer(this.renderer);
+
+    window.__RAPSONYX_PERF__ = () => ({
+      memory: this.renderer?.info?.memory || null,
+      render: this.renderer?.info?.render || null,
+      fps: GraphicsPresetManager.fps,
+      avgFrameMs: Math.round(GraphicsPresetManager.avgFrameMs * 10) / 10,
+      pixelRatio: this.renderer?.getPixelRatio?.(),
+      preset: GraphicsPresetManager.activeConfig.id,
+      usedJSHeapMB: performance?.memory?.usedJSHeapSize
+        ? Math.round(performance.memory.usedJSHeapSize / 1048576)
+        : null
+    });
 
     this.lighting = new RapsonyxLighting(this.scene, this.renderer);
     this.postfx = new PostProcessingPipeline(this.renderer, this.scene, this.camera);
@@ -245,9 +259,14 @@ class RapsonyxGameApp {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
     const scale = GraphicsPresetManager.activeConfig.renderScale || 1.0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.0) * scale;
+    const maxDpr = GraphicsPresetManager.activeConfig.id === 'LOW' || GraphicsPresetManager.settings.batterySaver
+      ? 1.0
+      : GraphicsPresetManager.activeConfig.id === 'ULTRA'
+      ? 1.5
+      : 1.25;
+    const dpr = Math.max(0.65, Math.min(window.devicePixelRatio || 1, maxDpr) * Math.min(scale, 1.15));
 
-    this.renderer.setPixelRatio(Math.max(0.65, dpr));
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.fov = ViewportDisplayManager.getAdaptiveFov(this.mode === 'LOBBY' ? 42 : 58);
@@ -255,9 +274,9 @@ class RapsonyxGameApp {
 
     if (this.postfx) {
       this.postfx.configure({
-        width: w * Math.max(0.65, dpr),
-        height: h * Math.max(0.65, dpr),
-        enableBloom: GraphicsPresetManager.activeConfig.bloom
+        width: w,
+        height: h,
+        enableBloom: this.mode === 'LOBBY' ? false : GraphicsPresetManager.activeConfig.bloom
       });
     }
   }
@@ -294,6 +313,7 @@ class RapsonyxGameApp {
 
     this.activeMapId = 'lobby_terrarium';
     this.lobbyCamDist = 4.35;
+    this._resizeRenderer();
     await this.worldManager.loadMap('lobby_terrarium');
     await this.mountLobbyHero(this.activeHeroId || 'freya');
 
@@ -330,7 +350,8 @@ class RapsonyxGameApp {
     this.rigController.mountFromGLTF(gltf, {
       teamColorHex: teamCfg.colorHex,
       enableOutline: GraphicsPresetManager.activeConfig.outline,
-      enableFullCel: GraphicsPresetManager.activeConfig.id !== 'LOW'
+      enableFullCel: GraphicsPresetManager.activeConfig.id !== 'LOW',
+      cloneScene: false
     });
 
     await this.facial.initConfig();
@@ -389,6 +410,7 @@ class RapsonyxGameApp {
 
     this.vsUi.setProgress(100, 'SIAP TEMPUR!');
     this.mode = 'PLAYING';
+    this._resizeRenderer();
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
     } catch (_) {}
@@ -410,7 +432,8 @@ class RapsonyxGameApp {
     this.rigController.mountFromGLTF(gltf, {
       teamColorHex: teamCfg.colorHex,
       enableOutline: GraphicsPresetManager.activeConfig.outline,
-      enableFullCel: GraphicsPresetManager.activeConfig.id !== 'LOW'
+      enableFullCel: GraphicsPresetManager.activeConfig.id !== 'LOW',
+      cloneScene: false
     });
     this.facial.attachHero(this.rigController.visualRoot);
     await this.weaponSolver.attachWeaponForHero(heroMeta, this.rigController, this.renderer);
@@ -476,7 +499,7 @@ class RapsonyxGameApp {
         Math.min(1, dt * 8)
       );
       this.choreography.updateShowcase(dt, this.rigController, this.facial);
-      this.weaponSolver.update(dt);
+      this.weaponSolver.update(dt, this.rigController);
       this.worldManager.update(dt, null);
       this.vfxDirector.update(dt, this.camera, null);
     } else if (this.mode === 'PLAYING') {
@@ -522,6 +545,7 @@ class RapsonyxGameApp {
       this.worldManager.update(dt, this.locomotion.position, this.locomotion.facingYaw);
 
       const rightHandPos = this.rigController.getSocketWorldPosition('rightHand');
+      this.weaponSolver.update(dt, this.rigController);
       const activeTeamHex = (TEAM_CONFIG[getHeroById(this.activeHeroId).team] || TEAM_CONFIG.team_dream).colorHex;
       this.vfxDirector.updateWeaponRibbon(rightHandPos, this.locomotion.combatSwingTimer > 0, activeTeamHex);
       this.vfxDirector.update(dt, this.camera, this.worldManager.physics);
@@ -529,7 +553,7 @@ class RapsonyxGameApp {
       this.netClient.sendPlayerTransform(dt, this.locomotion.position, this.locomotion.facingYaw);
       AudioDirector.updateListener(
         this.camera.position,
-        this.camera.getWorldDirection(new THREE.Vector3()),
+        this.camera.getWorldDirection(_camWorldDir),
         this.camera.up
       );
 
