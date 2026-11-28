@@ -41,6 +41,15 @@ export class LoadingScreenUI {
     if (!this.rootEl) return;
     SceneDirector.goTo('loading');
 
+    if (this.retryBtn) {
+      this.retryBtn.classList.add('hidden');
+      this.retryBtn.textContent = 'Muat Ulang';
+    }
+    if (this.statusEl) {
+      this.statusEl.style.color = '';
+      this.statusEl.textContent = 'MEMERIKSA PAKET UTAMA...';
+    }
+
     if (this.rapsonyxSvgEl) {
       this.rapsonyxSvgEl.classList.add('active');
     }
