@@ -178,10 +178,6 @@ class LocalAssetCacheService {
       const now = Date.now();
       const meta = this.memoryIndex.get(key);
       if (meta) meta.lastAccessed = now;
-      try {
-        const tx = this.db.transaction('blobs', 'readwrite');
-        tx.objectStore('blobs').put({ ...record, lastAccessed: now });
-      } catch (_) {}
       return record.blob;
     }
 
@@ -230,7 +226,7 @@ class LocalAssetCacheService {
       });
     }
 
-    if (this.cacheStorage) {
+    if (!storedPersistent && this.cacheStorage) {
       try {
         const res = new Response(arrayBuffer.slice(0), {
           headers: {
