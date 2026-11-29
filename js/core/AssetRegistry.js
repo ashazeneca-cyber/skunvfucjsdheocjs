@@ -313,6 +313,7 @@ const RAPSONYX_INTERNAL_PATHS = Object.freeze({
   // Default Christy Half-Body Interactive Lobby Model & Local Lobby/Emote Assets
   hero_christy_halfbody: 'halfbody/christy_halfbody/christy_halfbody_interactive_30mb.glb',
   hero_christy_halfbody_manifest: 'halfbody/christy_halfbody/christy_halfbody_rig_manifest.json',
+  lobby_emote_v3_json: 'halfbody/emotes/emote_video_01_100ms_v3_data.json',
   lobby_bg_garden: 'startup/latarlobby.jpg',
   lobby_emotes_manifest: 'data/emotes/lobby_emotes_manifest.json',
   lobby_emote_intro_bin: 'data/emotes/emote_1000486188.bin',
@@ -352,7 +353,7 @@ function isLocalStaticAsset(relPath) {
   return relPath.startsWith('startup/') || relPath.startsWith('data/');
 }
 
-const HALFBODY_CACHE_BUST = '45k_v2';
+const HALFBODY_CACHE_BUST = 'v43';
 
 function withCacheBust(url, relPath) {
   if (!relPath || !relPath.startsWith('halfbody/')) return url;
@@ -621,9 +622,10 @@ class AssetRegistryService {
     return url;
   }
 
-  optimizeSceneTextures(root, maxDim = 1024) {
+  optimizeSceneTextures(root, maxDim = 1024, maxAnisotropy = 2) {
     if (!root || typeof document === 'undefined') return;
     const cap = Math.max(256, Number(maxDim) || 1024);
+    const anisoCap = Math.max(1, Number(maxAnisotropy) || 2);
     const seen = new Set();
     const texKeys = ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'];
     root.traverse((obj) => {
@@ -635,7 +637,7 @@ class AssetRegistryService {
           const tex = m[k];
           if (!tex || seen.has(tex)) continue;
           seen.add(tex);
-          tex.anisotropy = Math.min(tex.anisotropy || 1, 2);
+          tex.anisotropy = anisoCap > 2 ? Math.max(tex.anisotropy || 1, anisoCap) : Math.min(tex.anisotropy || 1, anisoCap);
           const img = tex.image;
           if (!img) continue;
           const w = img.naturalWidth || img.width || 0;
@@ -676,7 +678,8 @@ class AssetRegistryService {
         (gltf) => {
           buf = null;
           const maxTex = options.maxTextureSize || (typeof window !== 'undefined' && window.__RAPSONYX_MAX_TEX_SIZE__) || 1024;
-          if (gltf?.scene) this.optimizeSceneTextures(gltf.scene, maxTex);
+          const maxAniso = options.maxAnisotropy || 2;
+          if (gltf?.scene) this.optimizeSceneTextures(gltf.scene, maxTex, maxAniso);
           resolve(gltf);
         },
         (err) => {

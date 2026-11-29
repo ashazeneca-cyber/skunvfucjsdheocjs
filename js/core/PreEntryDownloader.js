@@ -1,7 +1,7 @@
 /**
  * RAPSONYX Pre-Entry Gatekeeper & Priority-0 Boot Prefetcher
  * - Priority-0 (during black splash): downloads bg_loading_main + bgm_loading_main into Cache/IDB
- * - Starter Pack (concurrent queue = 3): downloads ONLY Christy Half-Body (~1.93 MB, 45k tris), latarlobby.jpg & emote bundle (~1.3 MB)
+ * - Starter Pack (concurrent queue = 3): downloads ONLY Christy Half-Body V4.3 (~3.8 MB, 200K tris), latarlobby.jpg & V3 100ms Emote (~1.2 MB)
  * - Keeps all 42 full-body hero packs strictly on-demand; 0% voice-over
  */
 
@@ -16,27 +16,26 @@ export const BOOT_PRIORITY_FILES = Object.freeze([
 export const STARTER_PHASES = Object.freeze([
   {
     id: 'phase_lobby_media_emotes',
-    label: 'Fase 1: Latar Lobby Taman & Paket Emote Interaktif',
+    label: 'Fase 1: Latar Lobby Taman & Emote 100ms V3',
     files: [
       { alias: 'lobby_bg_garden', bytes: 1438074 },
-      { alias: 'lobby_emotes_manifest', bytes: 2373 },
-      { alias: 'lobby_emote_intro_bin', bytes: 615022 },
-      { alias: 'lobby_emote_intro_ogg', bytes: 680274 }
+      { alias: 'lobby_emote_v3_json', bytes: 1242649 },
+      { alias: 'lobby_emote_intro_ogg', bytes: 680274, optional: true }
     ]
   },
   {
     id: 'phase_christy_halfbody',
-    label: 'Fase 2: Christy (Team Passion) — Half-Body Lobby',
+    label: 'Fase 2: Christy (Team Passion) — Half-Body V4.3',
     files: [
-      { alias: 'hero_christy_halfbody', bytes: 2026244 },
-      { alias: 'hero_christy_halfbody_manifest', bytes: 11840, optional: true }
+      { alias: 'hero_christy_halfbody', bytes: 3980072 },
+      { alias: 'hero_christy_halfbody_manifest', bytes: 3417, optional: true }
     ]
   }
 ]);
 
-const STARTER_CACHE_VERSION = '45k_v2';
+const STARTER_CACHE_VERSION = 'v43_rerig';
 const STARTER_CACHE_VERSION_KEY = 'rapsonyx_starter_ver';
-const EMOTE_CACHE_VERSION = 'v2_clean';
+const EMOTE_CACHE_VERSION = 'v3_100ms';
 const EMOTE_CACHE_VERSION_KEY = 'rapsonyx_emote_ver';
 
 class PreEntryDownloaderService {
@@ -94,6 +93,7 @@ class PreEntryDownloaderService {
     const keysToInvalidate = [
       AssetRegistry.resolve('hero_christy_halfbody'),
       AssetRegistry.resolve('hero_christy_halfbody_manifest'),
+      AssetRegistry.resolve('lobby_emote_v3_json'),
       AssetRegistry.resolve('lobby_emotes_manifest'),
       AssetRegistry.resolve('lobby_emote_intro_bin'),
       AssetRegistry.resolve('lobby_emote_intro_ogg')

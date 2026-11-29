@@ -401,14 +401,19 @@ class GraphicsPresetManagerService {
 
     if (this.renderer) {
       if (this.lobbyLiteMode) {
-        this.renderer.setPixelRatio(1);
-        this.renderer.shadowMap.enabled = false;
+        const lobbyDpr = Math.min(window.devicePixelRatio || 1, (this.settings.batterySaver || base.id === 'LOW') ? 1.0 : 1.25);
+        this.renderer.setPixelRatio(lobbyDpr);
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.04;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       } else {
         this.renderer.setPixelRatio(this.activeConfig.effectiveDpr);
         this.renderer.shadowMap.enabled = this.activeConfig.shadowMapSize > 0;
+        this.renderer.toneMapping =
+          this.activeConfig.toneMapping === 'cinematic' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
       }
-      this.renderer.toneMapping =
-        this.activeConfig.toneMapping === 'cinematic' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
     }
 
     if (typeof window !== 'undefined') {
@@ -435,8 +440,13 @@ class GraphicsPresetManagerService {
     this.lobbyLiteMode = Boolean(active);
     if (!this.renderer) return;
     if (this.lobbyLiteMode) {
-      this.renderer.setPixelRatio(1);
-      this.renderer.shadowMap.enabled = false;
+      const isLow = this.activeConfig.id === 'LOW' || this.settings.batterySaver;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isLow ? 1.0 : 1.25));
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.04;
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     } else {
       this.applyActiveConfig();
     }

@@ -60,13 +60,13 @@ class RapsonyxGameApp {
     this.halfBodyBoxInfo = null;
     this.halfBodyCamConfig = {
       camX: 0,
-      camY: 1.08,
-      lookAtY: 0.69,
-      baseCamZ: 2.58,
-      camZ: 2.58,
-      fov: 32,
-      targetX: -0.35,
-      offscreenX: -2.2
+      camY: 0.90,
+      lookAtY: 0.85,
+      baseCamZ: 3.30,
+      camZ: 3.30,
+      fov: 30,
+      targetX: 0,
+      offscreenX: 0
     };
     this.entranceState = {
       phase: 'IDLE',
@@ -150,6 +150,10 @@ class RapsonyxGameApp {
       avgFrameMs: Math.round(GraphicsPresetManager.avgFrameMs * 10) / 10,
       pixelRatio: this.renderer?.getPixelRatio?.(),
       preset: GraphicsPresetManager.activeConfig.id,
+      toneMapping: this.renderer?.toneMapping,
+      toneMappingExposure: this.renderer?.toneMappingExposure,
+      shadowMapEnabled: Boolean(this.renderer?.shadowMap?.enabled),
+      idlePreset: this.emotePlayer?.idleController?.getPresetName?.() || null,
       rafLoops: this._rafRunning ? 1 : 0,
       fov: this.camera ? Number(this.camera.fov.toFixed(2)) : null,
       camY: this.camera ? Number(this.camera.position.y.toFixed(3)) : null,
@@ -403,9 +407,7 @@ class RapsonyxGameApp {
     const h = Math.max(1, window.innerHeight);
     if (this.mode === 'LOBBY') {
       GraphicsPresetManager.setLobbyLiteMode(true);
-      this.renderer.setPixelRatio(1);
       this.renderer.setSize(w, h, false);
-      this.renderer.shadowMap.enabled = false;
       if (this.isHalfBodyLobby) {
         this._applyHalfBodyCamera(w, h);
       } else {
@@ -508,8 +510,6 @@ class RapsonyxGameApp {
     this.lobbyUi.setEmoteState({ active: false, loading: true });
 
     GraphicsPresetManager.setLobbyLiteMode(true);
-    this.renderer.setPixelRatio(1);
-    this.renderer.shadowMap.enabled = false;
     this._applyHalfBodyCamera();
 
     // Hydrate garden backdrop from cached blob if available in IDB
@@ -568,17 +568,19 @@ class RapsonyxGameApp {
       this.isHalfBodyLobby = true;
       this.halfBodyYaw = 0;
       this.targetHalfBodyYaw = 0;
-      this.entranceState.phase = useEntrance ? 'LOADING' : 'DONE';
-      this.lobbyUi?.setEmoteState?.({ active: false, loading: useEntrance });
+      this.entranceState.phase = 'LOADING';
+      this.lobbyUi?.setEmoteState?.({ active: false, loading: true });
 
+      const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
       const [gltf] = await Promise.all([
         AssetRegistry.loadGLTF('hero_christy_halfbody', this.renderer, {
           cachePackId: 'starter_pack',
-          maxTextureSize: 1024
+          maxTextureSize: 2048,
+          maxAnisotropy: maxAniso
         }),
         this.emotePlayer.loaded
           ? Promise.resolve(true)
-          : this.emotePlayer.loadEmote('lobby_emote_intro_bin', 'lobby_emote_intro_ogg').catch((err) => {
+          : this.emotePlayer.loadEmote('lobby_emote_v3_json', 'lobby_emote_intro_ogg').catch((err) => {
               console.warn('[RAPSONYX] Emote load warning:', err?.message || err);
               return false;
             })
@@ -587,94 +589,97 @@ class RapsonyxGameApp {
       if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
       const model = gltf.scene;
-      this.emotePlayer.optimizeHalfBodyRig(model);
       model.position.set(0, 0, 0);
       model.rotation.set(0, 0, 0);
       model.scale.set(1, 1, 1);
       model.updateMatrixWorld(true);
 
-      // Measure bounds directly from core skeleton bones first (handles GLTFLoader colon sanitization)
-      let rawHeight = 0;
-      let minY = 0;
-      let centerX = 0;
-      let centerZ = 0;
-      const hipsBone =
-        model.getObjectByName('mixamorig:Hips') ||
-        model.getObjectByName('mixamorigHips') ||
-        model.getObjectByName('Hips');
-      const headTop =
-        model.getObjectByName('mixamorig:HeadTop_End') ||
-        model.getObjectByName('mixamorigHeadTop_End') ||
-        model.getObjectByName('mixamorig:Head') ||
-        model.getObjectByName('mixamorigHead') ||
-        model.getObjectByName('Head');
-      if (hipsBone && headTop) {
-        const vp1 = new THREE.Vector3();
-        const vp2 = new THREE.Vector3();
-        hipsBone.getWorldPosition(vp1);
-        headTop.getWorldPosition(vp2);
-        minY = vp1.y - 0.20;
-        rawHeight = Math.max(0.6, (vp2.y + 0.05) - minY);
-        centerX = vp1.x;
-        centerZ = vp1.z;
-      } else {
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        rawHeight = size.y || 1.5;
-        minY = box.min.y || 0;
-        centerX = (box.min.x + box.max.x) * 0.5 || 0;
-        centerZ = (box.min.z + box.max.z) * 0.5 || 0;
-      }
-
-      const targetHeight = 1.28;
-      const scaleFactor = targetHeight / Math.max(0.2, rawHeight);
-      model.scale.multiplyScalar(scaleFactor);
-      model.position.set(-centerX * scaleFactor, -minY * scaleFactor, -centerZ * scaleFactor);
+      // Compute Box3 of V4.3 model & center skirt base cleanly at Y = 0
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      model.position.set(-center.x, -box.min.y, -center.z);
       model.updateMatrixWorld(true);
 
+      // Studio material & mesh setup (PCF shadows, anisotropy <= 8, envMapIntensity = 0.65, zero additive emissive)
       model.traverse((obj) => {
         if (obj.isMesh) {
           obj.frustumCulled = false;
-          obj.castShadow = false;
-          obj.receiveShadow = false;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const m of mats) {
             if (!m) continue;
-            if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+            if (m.map) {
+              m.map.colorSpace = THREE.SRGBColorSpace;
+              m.map.anisotropy = maxAniso;
+            }
             if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
-            if (m.normalMap) m.normalMap.colorSpace = THREE.NoColorSpace;
-            if (m.roughnessMap) m.roughnessMap.colorSpace = THREE.NoColorSpace;
-            if (m.metalnessMap) m.metalnessMap.colorSpace = THREE.NoColorSpace;
-            if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.10);
-            if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.68);
+            if (m.normalMap) {
+              m.normalMap.colorSpace = THREE.NoColorSpace;
+              m.normalMap.anisotropy = maxAniso;
+            }
+            if (m.roughnessMap) {
+              m.roughnessMap.colorSpace = THREE.NoColorSpace;
+              m.roughnessMap.anisotropy = maxAniso;
+            }
+            if (m.metalnessMap) {
+              m.metalnessMap.colorSpace = THREE.NoColorSpace;
+              m.metalnessMap.anisotropy = maxAniso;
+            }
+            if ('envMapIntensity' in m) {
+              m.envMapIntensity = 0.65;
+            }
+            if (m.emissive && !m.emissiveMap) {
+              m.emissiveIntensity = 0.0;
+            }
           }
         }
       });
 
-      const { targetX, offscreenX } = this.halfBodyCamConfig;
+      const fov = 30;
+      const modelHeight = size.y || 1.5;
+      const targetY = modelHeight * 0.54;
+      const dist = (modelHeight * 0.56) / Math.tan(THREE.MathUtils.degToRad(fov * 0.5));
+      const camY = targetY + modelHeight * 0.03;
+
+      this.halfBodyCamConfig.fov = fov;
+      this.halfBodyCamConfig.camX = 0;
+      this.halfBodyCamConfig.camY = camY;
+      this.halfBodyCamConfig.lookAtY = targetY;
+      this.halfBodyCamConfig.baseCamZ = dist;
+      this.halfBodyCamConfig.camZ = dist;
+      this.halfBodyCamConfig.targetX = 0;
+
+      if (this.lighting?.sunLight) {
+        this.lighting.sunLight.target.position.set(0, targetY, 0);
+        this.lighting.sunLight.target.updateMatrixWorld();
+      }
+
       const root = new THREE.Group();
       root.name = 'RAPSONYX_CHRISTY_HALFBODY_ROOT';
-      root.position.set(useEntrance ? offscreenX : targetX, 0, 0);
-      root.visible = !useEntrance;
+      root.position.set(0, 0, 0);
+      root.visible = true;
       root.add(model);
       this.halfBodyRoot = root;
       this.scene.add(root);
 
       this.halfBodyBoxInfo = {
-        rawHeight: Number(rawHeight.toFixed(3)),
+        rawHeight: Number(modelHeight.toFixed(3)),
         minY: 0,
-        maxY: targetHeight,
-        targetX,
+        maxY: Number(modelHeight.toFixed(3)),
+        targetX: 0,
         viewportBottomY: 0,
         viewportTopY: 0,
-        fov: this.halfBodyCamConfig.fov,
-        camZ: this.halfBodyCamConfig.camZ
+        fov,
+        camZ: Number(dist.toFixed(3))
       };
       this._applyHalfBodyCamera();
 
-      this.emotePlayer.attach(model, null);
-      this.emotePlayer.update(0.05, 0);
+      this.emotePlayer.attach(model);
+      this.emotePlayer.update(0.016);
 
       try {
         await this.renderer.compileAsync(this.scene, this.camera);
@@ -682,16 +687,9 @@ class RapsonyxGameApp {
 
       if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
-      if (useEntrance) {
-        // Phase 1 complete: model & bones 100% compiled; wait ~0.4s natural beat before slide-in
-        this.entranceState.phase = 'WAIT_BEAT';
-        this.entranceState.phaseStartMs = performance.now();
-        window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_1_READY';
-      } else {
-        this.entranceState.phase = 'DONE';
-        window.__RAPSONYX_LOBBY_STAGE__ = 'IDLE_MANIS';
-        this.lobbyUi?.setEmoteState?.({ active: false, loading: false });
-      }
+      this.entranceState.phase = 'DONE';
+      window.__RAPSONYX_LOBBY_STAGE__ = 'IDLE_MANIS';
+      this.lobbyUi?.setEmoteState?.({ active: false, loading: false });
       return;
     }
 
@@ -820,6 +818,10 @@ class RapsonyxGameApp {
     this.scene.add(this.rigController.container);
   }
 
+  setIdlePreset(presetName = 'relaxed_idol') {
+    return Boolean(this.emotePlayer?.setIdlePreset?.(presetName));
+  }
+
   _playerBasicAttack(mode = 'auto') {
     if (this.mode !== 'PLAYING') return;
     this.locomotion.triggerCombatSwing();
@@ -893,34 +895,9 @@ class RapsonyxGameApp {
         }
 
         if (this.halfBodyRoot) {
-          const st = this.entranceState;
-          if (st.phase === 'WAIT_BEAT') {
-            if ((now - st.phaseStartMs) / 1000 >= st.delaySec) {
-              st.phase = 'SLIDE_IN';
-              st.phaseStartMs = now;
-              this.halfBodyRoot.visible = true;
-              this.halfBodyRoot.position.x = st.startX;
-              window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_2_ENTRANCE';
-              this.emotePlayer?.playEmote({ fadeInSec: 1.8 });
-              this.lobbyUi?.setEmoteState?.({ active: true, loading: false });
-            }
-          } else if (st.phase === 'SLIDE_IN') {
-            const elapsedSlide = (now - st.phaseStartMs) / 1000;
-            const u = Math.min(1, elapsedSlide / Math.max(0.05, st.slideDurationSec));
-            const eased = 1 - Math.pow(1 - u, 3);
-            this.halfBodyRoot.position.x = THREE.MathUtils.lerp(st.startX, st.targetX, eased);
-            if (u >= 1) {
-              st.phase = 'DONE';
-              this.halfBodyRoot.position.x = st.targetX;
-              window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_2_ACTIVE';
-            }
-          }
-
-          const prevYaw = this.halfBodyYaw;
           this.halfBodyYaw = THREE.MathUtils.lerp(this.halfBodyYaw, this.targetHalfBodyYaw, Math.min(1, dt * 10));
-          const dragVelY = (this.halfBodyYaw - prevYaw) / Math.max(0.001, dt);
           this.halfBodyRoot.rotation.y = this.halfBodyYaw;
-          this.emotePlayer?.update(dt, dragVelY);
+          this.emotePlayer?.update(dt);
         }
       } else {
         this.camera.position.z = THREE.MathUtils.lerp(

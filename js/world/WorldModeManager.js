@@ -48,15 +48,18 @@ export class WorldModeManager {
     const presetCfg = GraphicsPresetManager.activeConfig;
     if (mapCfg.id === 'lobby_terrarium') {
       if (this.renderer) {
-        this.renderer.shadowMap.enabled = false;
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.04;
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.setClearColor(0x000000, 0);
       }
       this.scene.fog = null;
       this.scene.background = null;
-      this.lighting.applyModeExposure('LOBBY', presetCfg.toneMapping);
       this.renderDistance.applyTier(presetCfg.renderDistanceTier, this.renderer, this.lighting);
       await this.lighting.applyEnvironmentIBL(mapCfg.iblAlias, 'pmrem');
-      this.scene.environmentIntensity = 0.36;
+      this.scene.environmentIntensity = 1.0;
       await this._loadLobby(mapCfg, onProgress);
       return mapCfg;
     }
@@ -86,26 +89,48 @@ export class WorldModeManager {
     const group = new THREE.Group();
     group.name = 'RAPSONYX_WORLD_LOBBY';
 
-    // Sunny garden outdoor lighting synchronized with startup/latarlobby.jpg
-    this.lighting.ambientLight.color.setHex(0xffffff);
-    this.lighting.ambientLight.intensity = 0.22;
+    // Studio Portrait 3-Point + Hemisphere Lighting (no double exposure)
+    this.lighting.ambientLight.intensity = 0;
 
-    this.lighting.hemiLight.color.setHex(0xd8f0ff);
-    this.lighting.hemiLight.groundColor.setHex(0x7da85b);
-    this.lighting.hemiLight.intensity = 1.1;
+    this.lighting.hemiLight.color.setHex(0xf6f7ff);
+    this.lighting.hemiLight.groundColor.setHex(0x161b28);
+    this.lighting.hemiLight.intensity = 0.85;
 
-    this.lighting.sunLight.color.setHex(0xfff6e8);
-    this.lighting.sunLight.intensity = 1.8;
-    this.lighting.sunLight.position.set(2.6, 3.8, 3.4);
-    this.lighting.sunLight.target.position.set(0, 0.9, 0);
+    // Key Light (front-top 60 deg)
+    this.lighting.sunLight.color.setHex(0xfff8f0);
+    this.lighting.sunLight.intensity = 1.85;
+    this.lighting.sunLight.position.set(0.35, 3.2, 4.2);
+    this.lighting.sunLight.target.position.set(0, 0.85, 0);
     this.lighting.sunLight.target.updateMatrixWorld();
-    this.lighting.sunLight.castShadow = false;
+    this.lighting.sunLight.castShadow = true;
+    if (this.lighting.sunLight.shadow.mapSize.x !== 1024 || this.lighting.sunLight.shadow.mapSize.y !== 1024) {
+      this.lighting.sunLight.shadow.mapSize.set(1024, 1024);
+      if (this.lighting.sunLight.shadow.map) {
+        this.lighting.sunLight.shadow.map.dispose();
+        this.lighting.sunLight.shadow.map = null;
+      }
+    }
+    this.lighting.sunLight.shadow.bias = -0.0005;
+    this.lighting.sunLight.shadow.normalBias = 0.01;
+    const sCam = this.lighting.sunLight.shadow.camera;
+    sCam.left = -1.6;
+    sCam.right = 1.6;
+    sCam.top = 2.4;
+    sCam.bottom = -0.4;
+    sCam.near = 0.5;
+    sCam.far = 12;
+    sCam.updateProjectionMatrix();
 
-    // Soft cool rim light from behind to separate hair & costume against sunny greenery
-    this.lobbyRimSpotLight = new THREE.DirectionalLight(0xd8f4ff, 0.85);
-    this.lobbyRimSpotLight.position.set(-2.2, 2.4, -3.2);
-    this.lobbyRimSpotLight.castShadow = false;
-    group.add(this.lobbyRimSpotLight);
+    // Left & Right Portrait Rim/Fill Lights
+    const leftRim = new THREE.DirectionalLight(0xffe8d6, 0.95);
+    leftRim.position.set(-4.2, 2.2, 1.0);
+    leftRim.castShadow = false;
+    group.add(leftRim);
+
+    const rightRim = new THREE.DirectionalLight(0xdce8ff, 0.90);
+    rightRim.position.set(4.2, 2.2, 1.0);
+    rightRim.castShadow = false;
+    group.add(rightRim);
 
     this.activeWorldGroup = group;
     this.scene.add(group);
