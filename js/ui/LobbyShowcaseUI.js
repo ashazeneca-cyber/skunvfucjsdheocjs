@@ -20,9 +20,6 @@ import { BATTLE_SPELLS_8, EMBLEMS_6 } from '../combat/ItemsSpellsEmblems.js';
 import { HeroDownloadModal } from './HeroDownloadModal.js';
 import { openModalDialog, closeModalDialog } from './DialogHelper.js';
 
-const SVG_PLAY_POLY = '<polygon points="6,4 20,12 6,20" />';
-const SVG_STOP_RECT = '<rect x="5" y="5" width="14" height="14" rx="2.5" />';
-
 export class LobbyShowcaseUI {
   constructor({
     onSelectHeroReady,
@@ -32,9 +29,7 @@ export class LobbyShowcaseUI {
     onOpenSettings,
     onOpenProfile,
     onTurntableDrag,
-    onTurntableZoom,
-    onHeroTap,
-    onToggleEmote
+    onTurntableZoom
   }) {
     this.onSelectHeroReady = onSelectHeroReady;
     this.onLaunchMatchOrWorld = onLaunchMatchOrWorld;
@@ -44,8 +39,6 @@ export class LobbyShowcaseUI {
     this.onOpenProfile = onOpenProfile;
     this.onTurntableDrag = onTurntableDrag;
     this.onTurntableZoom = onTurntableZoom;
-    this.onHeroTap = onHeroTap;
-    this.onToggleEmote = onToggleEmote;
 
     this.rootEl = document.getElementById('lobby-ui');
     this.dragSurfaceEl = document.getElementById('lobby-turntable-surface');
@@ -73,9 +66,6 @@ export class LobbyShowcaseUI {
     this.dockPrepBtn = document.getElementById('btn-dock-prep');
     this.dockHeroesBtn = document.getElementById('btn-dock-heroes');
     this.dockCollectionBtn = document.getElementById('btn-dock-collection');
-    this.emoteBtn = document.getElementById('btn-lobby-emote');
-    this.emoteIconEl = document.getElementById('lobby-emote-icon');
-    this.emoteLabelEl = document.getElementById('lobby-emote-label');
     this.dockModeBtn = document.getElementById('btn-dock-mode');
     this.dockModeSubEl = document.getElementById('lobby-dock-mode-sub');
     this.launchBtn = document.getElementById('btn-launch-game');
@@ -144,7 +134,6 @@ export class LobbyShowcaseUI {
       openModalDialog(this.heroModalEl);
     });
     this.dockCollectionBtn?.addEventListener('click', () => this.onOpenProfile?.('bio', this.selectedHeroId));
-    this.emoteBtn?.addEventListener('click', () => this.onToggleEmote?.());
     this.dockModeBtn?.addEventListener('click', () => {
       this.renderMaps();
       openModalDialog(this.modeModalEl);
@@ -231,33 +220,24 @@ export class LobbyShowcaseUI {
       });
     }
 
-    // Constrained Showcase Drag & Tap Reaction
+    // Constrained Showcase Drag & Zoom (disabled in half-body calm lobby via callbacks)
     if (this.dragSurfaceEl) {
       let dragging = false;
       let lastX = 0;
-      let startX = 0;
-      let movedDist = 0;
 
       this.dragSurfaceEl.addEventListener('pointerdown', (e) => {
         if (e.target.closest('button, input, select, nav')) return;
         dragging = true;
         lastX = e.clientX;
-        startX = e.clientX;
-        movedDist = 0;
       });
       window.addEventListener('pointermove', (e) => {
         if (!dragging) return;
         const dx = e.clientX - lastX;
         lastX = e.clientX;
-        movedDist += Math.abs(e.clientX - startX) > 2 ? Math.abs(dx) : 0;
         this.onTurntableDrag?.(dx);
       });
-      window.addEventListener('pointerup', (e) => {
-        if (!dragging) return;
+      window.addEventListener('pointerup', () => {
         dragging = false;
-        if (movedDist < 6 && !e.target.closest('button, nav')) {
-          this.onHeroTap?.();
-        }
       });
       this.dragSurfaceEl.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -432,26 +412,5 @@ export class LobbyShowcaseUI {
     }
   }
 
-  updateShowcasePlate(heroId) {
-    if (this.emoteBtn) {
-      this.emoteBtn.classList.toggle('hidden', heroId !== 'christy');
-    }
-  }
-
-  setEmoteState({ active = false, loading = false, label = null } = {}) {
-    if (!this.emoteBtn) return;
-    this.emoteBtn.classList.toggle('active', Boolean(active) && !loading);
-    this.emoteBtn.disabled = Boolean(loading);
-
-    const text = label || (loading ? 'Memuat...' : active ? 'Stop Emote' : 'Putar Emote');
-    if (this.emoteLabelEl) {
-      this.emoteLabelEl.textContent = text;
-    } else {
-      this.emoteBtn.textContent = text;
-    }
-
-    if (this.emoteIconEl) {
-      this.emoteIconEl.innerHTML = active ? SVG_STOP_RECT : SVG_PLAY_POLY;
-    }
-  }
+  updateShowcasePlate(_heroId) {}
 }

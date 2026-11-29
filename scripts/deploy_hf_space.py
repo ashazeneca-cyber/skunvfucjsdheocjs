@@ -134,7 +134,7 @@ def main():
         ('GET /data/emotes/lobby_emotes_manifest.json (200)', f'{SPACE_URL}/data/emotes/lobby_emotes_manifest.json', {200}, b'RAPSONYX_CHOREO_V2_CLEAN', None),
         ('GET /data/emotes/emote_1000486188.bin (200)', f'{SPACE_URL}/data/emotes/emote_1000486188.bin', {200}, b'RPXM', None),
         ('GET /data/emotes/emote_1000486188.ogg (206 Range)', f'{SPACE_URL}/data/emotes/emote_1000486188.ogg', {200, 206}, b'OggS', {'Range': 'bytes=0-31'}),
-        ('GET /cdn/halfbody rig manifest (200)', f'{SPACE_URL}/cdn/halfbody/christy_halfbody/christy_halfbody_rig_manifest.json', {200}, b'christy_halfbody', None),
+        ('GET /cdn/halfbody rig manifest (200)', f'{SPACE_URL}/cdn/halfbody/christy_halfbody/christy_halfbody_rig_manifest.json', {200}, b'precision_halfbody', None),
         ('GET /cdn/halfbody V3 JSON Emote (200)', f'{SPACE_URL}/cdn/halfbody/emotes/emote_video_01_100ms_v3_data.json?v=v43', {200}, b'v4_emote_player_clean_1.0', None),
         ('GET /cdn/halfbody GLB header (206 Range)', f'{SPACE_URL}/cdn/halfbody/christy_halfbody/christy_halfbody_interactive_30mb.glb?v=v43', {200, 206}, b'glTF', {'Range': 'bytes=0-31'}),
         ('GET /data/heroes_42_bio.json (200)', f'{SPACE_URL}/data/heroes_42_bio.json', {200}, b'"freya"', None),

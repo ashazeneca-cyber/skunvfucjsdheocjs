@@ -26,7 +26,7 @@ import { FootIKSolver } from './character/FootIKSolver.js';
 import { FacialAnimationDirector } from './character/FacialAnimationDirector.js';
 import { WeaponGripSolver } from './character/WeaponGripSolver.js';
 import { HeroChoreography } from './character/HeroChoreography.js';
-import { LobbyEmotePlayer } from './character/LobbyEmotePlayer.js';
+import { LobbyCharacterDirector } from './character/LobbyCharacterDirector.js';
 import { LocomotionController } from './character/LocomotionController.js';
 import { SkillVfxDirector } from './combat/SkillVfxDirector.js';
 import { WarModeController } from './combat/WarModeController.js';
@@ -55,8 +55,6 @@ class RapsonyxGameApp {
     this.lobbyCamDist = 4.35;
     this.isHalfBodyLobby = false;
     this.halfBodyRoot = null;
-    this.halfBodyYaw = 0;
-    this.targetHalfBodyYaw = 0;
     this.halfBodyBoxInfo = null;
     this.halfBodyCamConfig = {
       camX: 0,
@@ -77,11 +75,6 @@ class RapsonyxGameApp {
       targetX: -0.35,
       token: 0
     };
-    this.cursorNormX = 0;
-    this.cursorNormY = 0;
-    this.smoothCursorX = 0;
-    this.smoothCursorY = 0;
-    this._lastBackdropTx = '';
     this.lastRenderStamp = 0;
     this.fixedAccumulator = 0;
     this.lastFrameTime = performance.now();
@@ -98,9 +91,7 @@ class RapsonyxGameApp {
     let gateBootPromise = Promise.resolve();
     if (!skipGate) {
       const splash = new SplashIntroUI();
-      this.loadingScreen = new LoadingScreenUI(() => this.enterLobby(), {
-        onUserGestureUnlock: () => this.emotePlayer?.unlockAudioGesture?.()
-      });
+      this.loadingScreen = new LoadingScreenUI(() => this.enterLobby());
       gateBootPromise = splash.playAndPrefetch().then((bootMedia) => this.loadingScreen.start(bootMedia));
     }
 
@@ -153,9 +144,9 @@ class RapsonyxGameApp {
       toneMapping: this.renderer?.toneMapping,
       toneMappingExposure: this.renderer?.toneMappingExposure,
       shadowMapEnabled: Boolean(this.renderer?.shadowMap?.enabled),
-      idlePreset: this.emotePlayer?.idleController?.getPresetName?.() || null,
       rafLoops: this._rafRunning ? 1 : 0,
       fov: this.camera ? Number(this.camera.fov.toFixed(2)) : null,
+      camX: this.camera ? Number(this.camera.position.x.toFixed(3)) : null,
       camY: this.camera ? Number(this.camera.position.y.toFixed(3)) : null,
       lookAtY: this.isHalfBodyLobby ? this.halfBodyCamConfig.lookAtY : null,
       camZ: this.camera ? Number(this.camera.position.z.toFixed(3)) : null,
@@ -166,8 +157,8 @@ class RapsonyxGameApp {
       entrancePhase: this.entranceState.phase,
       lobbyStage: window.__RAPSONYX_LOBBY_STAGE__ || null,
       backdropVisible: this.backdropLayerEl ? !this.backdropLayerEl.classList.contains('hidden') : false,
-      emote: this.emotePlayer?.getState?.() || null,
-      morphDebug: this.emotePlayer?.getMorphDebug?.() || null,
+      character: this.characterDirector?.getState?.() || null,
+      morphDebug: this.characterDirector?.getMorphDebug?.() || null,
       usedJSHeapMB: performance?.memory?.usedJSHeapSize
         ? Math.round(performance.memory.usedJSHeapSize / 1048576)
         : null
@@ -182,7 +173,7 @@ class RapsonyxGameApp {
     this.facial = new FacialAnimationDirector();
     this.weaponSolver = new WeaponGripSolver();
     this.choreography = new HeroChoreography(this.scene);
-    this.emotePlayer = new LobbyEmotePlayer();
+    this.characterDirector = new LobbyCharacterDirector({ autoIntervalSec: 8.0 });
     this.locomotion = new LocomotionController(this.rigController, this.footIK, this.facial, this.weaponSolver);
     this.locomotion.attachCanvas(this.canvas);
     this.vfxDirector = new SkillVfxDirector(this.scene, this.renderer);
@@ -248,52 +239,16 @@ class RapsonyxGameApp {
       onOpenSettings: () => this.settingsUi.open(),
       onOpenProfile: (tab, heroId) => this.profileUi.open(tab, heroId),
       onTurntableDrag: (dx) => {
-        if (this.isHalfBodyLobby) {
-          // Constrain horizontal turn strictly to -22 deg .. +22 deg (-0.384 .. +0.384 rad)
-          this.targetHalfBodyYaw = THREE.MathUtils.clamp(this.targetHalfBodyYaw + dx * 0.0055, -0.384, 0.384);
-        } else {
+        if (!this.isHalfBodyLobby) {
           this.choreography.rotateTurntable(dx);
         }
       },
       onTurntableZoom: (deltaY) => {
         if (this.isHalfBodyLobby) return;
         this.lobbyCamDist = THREE.MathUtils.clamp((this.lobbyCamDist || 4.35) + deltaY * 0.004, 2.6, 6.8);
-      },
-      onHeroTap: () => {
-        if (this.isHalfBodyLobby) {
-          if (this.entranceState.phase === 'DONE' || this.entranceState.phase === 'IDLE') {
-            this.emotePlayer?.handleTap?.();
-          }
-        } else {
-          this.choreography.triggerTapReaction(this.rigController, this.facial, this.vfxDirector);
-          AudioDirector.playSfx('sfx_countdown_tick', { volume: 0.45 });
-        }
-      },
-      onToggleEmote: () => {
-        if (this.isHalfBodyLobby) {
-          if (this.entranceState.phase === 'WAIT_BEAT') return;
-          this.emotePlayer?.toggleEmoteIdle?.();
-        }
       }
     });
     this.lobbyUi.init();
-
-    this.emotePlayer.onStateChange((st) => {
-      const loading = this.entranceState.phase === 'LOADING' || this.entranceState.phase === 'WAIT_BEAT';
-      this.lobbyUi?.setEmoteState?.({
-        active: st.mode === 'EMOTE',
-        loading
-      });
-    });
-
-    window.addEventListener('pointermove', (e) => {
-      if (this.mode !== 'LOBBY' || e.pointerType === 'touch') return;
-      const nx = ((e.clientX / Math.max(1, window.innerWidth)) - 0.5) * 2;
-      const ny = -((e.clientY / Math.max(1, window.innerHeight)) - 0.5) * 2;
-      this.cursorNormX = nx;
-      this.cursorNormY = ny;
-      this.emotePlayer?.setGazeTarget?.(nx, ny, { isTouch: false });
-    }, { passive: true });
 
     this.vsUi = new MatchLoadingScreenUI();
 
@@ -337,28 +292,9 @@ class RapsonyxGameApp {
       if (this.mode === 'PLAYING') this.worldManager.exploreMobility.toggleMount();
     });
 
-    // Global audio unlock, mobile/desktop tap gaze tracking & delayed emote OGG sync
-    window.addEventListener('pointerdown', (e) => {
+    // Global audio unlock on first pointer gesture
+    window.addEventListener('pointerdown', () => {
       AudioDirector.unlock();
-      if (this.mode === 'LOBBY' && this.isHalfBodyLobby) {
-        const nx = ((e.clientX / Math.max(1, window.innerWidth)) - 0.5) * 2;
-        const ny = -((e.clientY / Math.max(1, window.innerHeight)) - 0.5) * 2;
-        this.cursorNormX = nx;
-        this.cursorNormY = ny;
-        this.emotePlayer?.setGazeTarget?.(nx, ny, { isTouch: e.pointerType === 'touch' });
-        this.emotePlayer?.syncAudioOnUserGesture?.();
-      }
-    }, { passive: true });
-
-    window.addEventListener('touchstart', (e) => {
-      if (this.mode !== 'LOBBY' || !this.isHalfBodyLobby) return;
-      const t = e.touches?.[0];
-      if (!t) return;
-      const nx = ((t.clientX / Math.max(1, window.innerWidth)) - 0.5) * 2;
-      const ny = -((t.clientY / Math.max(1, window.innerHeight)) - 0.5) * 2;
-      this.cursorNormX = nx;
-      this.cursorNormY = ny;
-      this.emotePlayer?.setGazeTarget?.(nx, ny, { isTouch: true });
     }, { passive: true });
 
     // 6. Await Strict Pre-Entry Gatekeeper completion
@@ -385,11 +321,7 @@ class RapsonyxGameApp {
     // Lock vertical FOV strictly constant in Half-Body Lobby (anti-zoom on F11 / Mobile fullscreen)
     this.camera.fov = cfg.fov;
     this.camera.updateProjectionMatrix();
-    this.camera.position.set(
-      cfg.camX + this.smoothCursorX * 0.045,
-      cfg.camY + this.smoothCursorY * 0.018,
-      effectiveCamZ
-    );
+    this.camera.position.set(cfg.camX, cfg.camY, effectiveCamZ);
     this.camera.lookAt(cfg.camX, cfg.lookAtY, 0);
 
     if (this.halfBodyBoxInfo) {
@@ -476,9 +408,8 @@ class RapsonyxGameApp {
     this.entranceState.phase = 'IDLE';
     this.entranceState.phaseStartMs = 0;
 
-    if (this.emotePlayer) {
-      this.emotePlayer.stopEmote({ fadeOutSec: 0 });
-      this.emotePlayer.detach();
+    if (this.characterDirector) {
+      this.characterDirector.detach();
     }
     if (this.halfBodyRoot) {
       if (this.halfBodyRoot.parent) {
@@ -507,7 +438,6 @@ class RapsonyxGameApp {
     this.vsUi.hide();
 
     this.lobbyUi.show();
-    this.lobbyUi.setEmoteState({ active: false, loading: true });
 
     GraphicsPresetManager.setLobbyLiteMode(true);
     this._applyHalfBodyCamera();
@@ -566,25 +496,14 @@ class RapsonyxGameApp {
 
     if (heroId === 'christy') {
       this.isHalfBodyLobby = true;
-      this.halfBodyYaw = 0;
-      this.targetHalfBodyYaw = 0;
       this.entranceState.phase = 'LOADING';
-      this.lobbyUi?.setEmoteState?.({ active: false, loading: true });
 
       const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-      const [gltf] = await Promise.all([
-        AssetRegistry.loadGLTF('hero_christy_halfbody', this.renderer, {
-          cachePackId: 'starter_pack',
-          maxTextureSize: 2048,
-          maxAnisotropy: maxAniso
-        }),
-        this.emotePlayer.loaded
-          ? Promise.resolve(true)
-          : this.emotePlayer.loadEmote('lobby_emote_v3_json', 'lobby_emote_intro_ogg').catch((err) => {
-              console.warn('[RAPSONYX] Emote load warning:', err?.message || err);
-              return false;
-            })
-      ]);
+      const gltf = await AssetRegistry.loadGLTF('hero_christy_halfbody', this.renderer, {
+        cachePackId: 'starter_pack',
+        maxTextureSize: 2048,
+        maxAnisotropy: maxAniso
+      });
 
       if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
@@ -678,8 +597,8 @@ class RapsonyxGameApp {
       };
       this._applyHalfBodyCamera();
 
-      this.emotePlayer.attach(model);
-      this.emotePlayer.update(0.016);
+      this.characterDirector.attach(root, model);
+      this.characterDirector.update(0.016);
 
       try {
         await this.renderer.compileAsync(this.scene, this.camera);
@@ -688,8 +607,7 @@ class RapsonyxGameApp {
       if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
       this.entranceState.phase = 'DONE';
-      window.__RAPSONYX_LOBBY_STAGE__ = 'IDLE_MANIS';
-      this.lobbyUi?.setEmoteState?.({ active: false, loading: false });
+      window.__RAPSONYX_LOBBY_STAGE__ = 'CALM_POSE';
       return;
     }
 
@@ -818,8 +736,8 @@ class RapsonyxGameApp {
     this.scene.add(this.rigController.container);
   }
 
-  setIdlePreset(presetName = 'relaxed_idol') {
-    return Boolean(this.emotePlayer?.setIdlePreset?.(presetName));
+  triggerLobbyAnim(name = null) {
+    return this.characterDirector?.triggerRandomAnimation?.(name) || { triggered: false, name: null };
   }
 
   _playerBasicAttack(mode = 'auto') {
@@ -877,27 +795,11 @@ class RapsonyxGameApp {
     if (this.mode === 'LOBBY') {
       if (this.isHalfBodyLobby) {
         const { camX, camY, lookAtY, camZ } = this.halfBodyCamConfig;
-        this.smoothCursorX = THREE.MathUtils.lerp(this.smoothCursorX, this.cursorNormX, Math.min(1, dt * 6));
-        this.smoothCursorY = THREE.MathUtils.lerp(this.smoothCursorY, this.cursorNormY, Math.min(1, dt * 6));
-        this.camera.position.set(
-          camX + this.smoothCursorX * 0.045,
-          camY + this.smoothCursorY * 0.018,
-          camZ
-        );
+        this.camera.position.set(camX, camY, camZ);
         this.camera.lookAt(camX, lookAtY, 0);
 
-        if (this.backdropLayerEl) {
-          const tx = `${(-this.smoothCursorX * 7).toFixed(1)}px,${(this.smoothCursorY * 4).toFixed(1)}px`;
-          if (tx !== this._lastBackdropTx) {
-            this._lastBackdropTx = tx;
-            this.backdropLayerEl.style.transform = `translate3d(${tx},0) scale(1.03)`;
-          }
-        }
-
         if (this.halfBodyRoot) {
-          this.halfBodyYaw = THREE.MathUtils.lerp(this.halfBodyYaw, this.targetHalfBodyYaw, Math.min(1, dt * 10));
-          this.halfBodyRoot.rotation.y = this.halfBodyYaw;
-          this.emotePlayer?.update(dt);
+          this.characterDirector?.update(dt);
         }
       } else {
         this.camera.position.z = THREE.MathUtils.lerp(
@@ -981,10 +883,6 @@ class RapsonyxGameApp {
     }
     if (this._rafRunning) this._rafId = requestAnimationFrame(this._boundFrameTick);
   }
-}
-
-export function unlockLobbyEmoteAudio() {
-  window.__RAPSONYX_APP__?.emotePlayer?.unlockAudioGesture?.();
 }
 
 export async function bootAndEnterLobby() {

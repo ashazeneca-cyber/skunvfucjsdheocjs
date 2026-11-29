@@ -1,7 +1,7 @@
 /**
  * RAPSONYX Pre-Entry Gatekeeper & Priority-0 Boot Prefetcher
  * - Priority-0 (during black splash): downloads bg_loading_main + bgm_loading_main into Cache/IDB
- * - Starter Pack (concurrent queue = 3): downloads ONLY Christy Half-Body V4.3 (~3.8 MB, 200K tris), latarlobby.jpg & V3 100ms Emote (~1.2 MB)
+ * - Starter Pack (concurrent queue = 3): downloads ONLY Christy Half-Body V4.3 (~3.8 MB, 200K tris) & latarlobby.jpg (~1.4 MB)
  * - Keeps all 42 full-body hero packs strictly on-demand; 0% voice-over
  */
 
@@ -15,12 +15,10 @@ export const BOOT_PRIORITY_FILES = Object.freeze([
 
 export const STARTER_PHASES = Object.freeze([
   {
-    id: 'phase_lobby_media_emotes',
-    label: 'Fase 1: Latar Lobby Taman & Emote 100ms V3',
+    id: 'phase_lobby_media',
+    label: 'Fase 1: Latar Lobby Taman',
     files: [
-      { alias: 'lobby_bg_garden', bytes: 1438074 },
-      { alias: 'lobby_emote_v3_json', bytes: 1242649 },
-      { alias: 'lobby_emote_intro_ogg', bytes: 680274, optional: true }
+      { alias: 'lobby_bg_garden', bytes: 1438074 }
     ]
   },
   {
@@ -33,10 +31,8 @@ export const STARTER_PHASES = Object.freeze([
   }
 ]);
 
-const STARTER_CACHE_VERSION = 'v43_rerig';
+const STARTER_CACHE_VERSION = 'v43_random_anim';
 const STARTER_CACHE_VERSION_KEY = 'rapsonyx_starter_ver';
-const EMOTE_CACHE_VERSION = 'v3_100ms';
-const EMOTE_CACHE_VERSION_KEY = 'rapsonyx_emote_ver';
 
 class PreEntryDownloaderService {
   constructor() {
@@ -103,7 +99,7 @@ class PreEntryDownloaderService {
     }
     try {
       localStorage.setItem(STARTER_CACHE_VERSION_KEY, STARTER_CACHE_VERSION);
-      localStorage.setItem(EMOTE_CACHE_VERSION_KEY, EMOTE_CACHE_VERSION);
+      localStorage.removeItem('rapsonyx_emote_ver');
     } catch (_) {}
   }
 
