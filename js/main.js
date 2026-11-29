@@ -468,33 +468,30 @@ class RapsonyxGameApp {
       model.scale.set(1, 1, 1);
       model.updateMatrixWorld(true);
 
-      const box = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      let rawHeight = size.y;
-      let minY = box.min.y;
-      let centerX = (box.min.x + box.max.x) * 0.5;
-      let centerZ = (box.min.z + box.max.z) * 0.5;
-
-      // Guard against degenerate unskinned bounds under KHR_mesh_quantization
-      if (!Number.isFinite(rawHeight) || rawHeight < 0.35 || rawHeight > 12.0) {
-        const hipsBone = model.getObjectByName('mixamorig:Hips');
-        const headTop = model.getObjectByName('mixamorig:HeadTop_End') || model.getObjectByName('mixamorig:Head');
+      // Measure bounds directly from core skeleton bones first to avoid 1.5M-vert CPU skinning stalls on JS main thread
+      let rawHeight = 0;
+      let minY = 0;
+      let centerX = 0;
+      let centerZ = 0;
+      const hipsBone = model.getObjectByName('mixamorig:Hips');
+      const headTop = model.getObjectByName('mixamorig:HeadTop_End') || model.getObjectByName('mixamorig:Head');
+      if (hipsBone && headTop) {
         const vp1 = new THREE.Vector3();
         const vp2 = new THREE.Vector3();
-        if (hipsBone && headTop) {
-          hipsBone.getWorldPosition(vp1);
-          headTop.getWorldPosition(vp2);
-          minY = vp1.y - 0.18;
-          rawHeight = Math.max(0.6, (vp2.y + 0.06) - minY);
-          centerX = vp1.x;
-          centerZ = vp1.z;
-        } else {
-          minY = 0;
-          rawHeight = 1.5;
-          centerX = 0;
-          centerZ = 0;
-        }
+        hipsBone.getWorldPosition(vp1);
+        headTop.getWorldPosition(vp2);
+        minY = vp1.y - 0.20;
+        rawHeight = Math.max(0.6, (vp2.y + 0.05) - minY);
+        centerX = vp1.x;
+        centerZ = vp1.z;
+      } else {
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        rawHeight = size.y || 1.5;
+        minY = box.min.y || 0;
+        centerX = (box.min.x + box.max.x) * 0.5 || 0;
+        centerZ = (box.min.z + box.max.z) * 0.5 || 0;
       }
 
       const targetHeight = 1.28;
@@ -522,7 +519,6 @@ class RapsonyxGameApp {
         }
       });
 
-      const finalBox = new THREE.Box3().setFromObject(model);
       const { baseX, targetY, camZ } = this.halfBodyCamConfig;
       const root = new THREE.Group();
       root.name = 'RAPSONYX_CHRISTY_HALFBODY_ROOT';
@@ -535,8 +531,8 @@ class RapsonyxGameApp {
       const halfH = camZ * Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5));
       this.halfBodyBoxInfo = {
         rawHeight: Number(rawHeight.toFixed(3)),
-        minY: Number(finalBox.min.y.toFixed(3)),
-        maxY: Number(finalBox.max.y.toFixed(3)),
+        minY: 0,
+        maxY: targetHeight,
         viewportBottomY: Number((targetY - halfH).toFixed(3)),
         viewportTopY: Number((targetY + halfH).toFixed(3))
       };
@@ -710,16 +706,16 @@ class RapsonyxGameApp {
   }
 
   _frameLoop(now) {
-    requestAnimationFrame((t) => this._frameLoop(t));
-
     // Pause 3D rendering gracefully while mobile screen is locked in Portrait guard
     if (ViewportDisplayManager.renderPaused || document.hidden) {
       this.lastFrameTime = now;
+      requestAnimationFrame((t) => this._frameLoop(t));
       return;
     }
 
     const budgetMs = GraphicsPresetManager.getFrameBudgetMs();
     if (budgetMs > 18 && this.lastRenderStamp && now - this.lastRenderStamp < budgetMs * 0.92) {
+      requestAnimationFrame((t) => this._frameLoop(t));
       return;
     }
     this.lastRenderStamp = now;
@@ -767,6 +763,7 @@ class RapsonyxGameApp {
     } else if (this.mode === 'PLAYING') {
       if (this.vfxDirector.consumeHitstop(dt)) {
         this.postfx.render();
+        requestAnimationFrame((t) => this._frameLoop(t));
         return;
       }
 
@@ -827,7 +824,14 @@ class RapsonyxGameApp {
       });
     }
 
+    const renderStart = performance.now();
     this.postfx.render();
+    const renderElapsed = performance.now() - renderStart;
+    if (renderElapsed > 250) {
+      window.setTimeout(() => requestAnimationFrame((t) => this._frameLoop(t)), 120);
+    } else {
+      requestAnimationFrame((t) => this._frameLoop(t));
+    }
   }
 }
 
