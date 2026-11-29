@@ -163,6 +163,18 @@ export class LoadingScreenUI {
 
   _markReadyUI(bytes) {
     const mb = (bytes / 1048576).toFixed(1);
+    // Pre-hydrate & decode sunny garden lobby backdrop so Phase 0 is instantaneous
+    AssetRegistry.getBlobUrl('lobby_bg_garden', 'image/jpeg')
+      .then((blobUrl) => {
+        if (!blobUrl) return;
+        const bgEl = document.getElementById('lobby-backdrop-layer');
+        if (bgEl) bgEl.style.backgroundImage = `url("${blobUrl}")`;
+        const img = new Image();
+        img.src = blobUrl;
+        img.decode?.().catch(() => {});
+      })
+      .catch(() => {});
+
     if (this.barFillEl) {
       this.barFillEl.style.width = '100%';
     }
