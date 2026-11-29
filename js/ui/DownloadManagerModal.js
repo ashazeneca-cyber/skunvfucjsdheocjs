@@ -61,7 +61,7 @@ export class DownloadManagerModal {
     return [
       {
         id: 'pkg_starter',
-        title: 'Starter Pack Wajib (Altar, Freya & Sistem Inti)',
+        title: 'Starter Pack Wajib (Christy Half-Body, Latar Lobby & Emote)',
         subtitle: `${starterStatus.cachedCount}/${starterCount} berkas terunduh`,
         totalBytes: PreEntryDownloader.getStarterTotalBytes(),
         complete: starterStatus.complete,

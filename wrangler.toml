@@ -5,6 +5,7 @@ pages_build_output_dir = "."
 
 [vars]
 RAPSONYX_ORIGIN_REPO = "ashazeneca/onyxpure-live-cdn"
+RAPSONYX_HALFBODY_REPO = "ashazeneca/onyxpure-halfbody-interactive-30mb"
 RAPSONYX_ORIGIN_BRANCH = "main"
 RAPSONYX_CACHE_TTL = "31536000"
 RAPSONYX_DISABLE_VOICE = "true"

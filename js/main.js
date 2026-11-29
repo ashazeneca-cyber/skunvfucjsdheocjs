@@ -20,12 +20,13 @@ import { PostProcessingPipeline } from './shaders/PostProcessingPipeline.js';
 import { RapsonyxCharacterShader } from './shaders/RapsonyxCharacterShader.js';
 import { WebGPU_TSL_Adapter } from './shaders/WebGPU_TSL_Adapter.js';
 import { WorldModeManager } from './world/WorldModeManager.js';
-import { getHeroById } from './character/Roster42Directory.js';
+import { getHeroById, isHeroCoreCached } from './character/Roster42Directory.js';
 import { CharacterRigController } from './character/CharacterRigController.js';
 import { FootIKSolver } from './character/FootIKSolver.js';
 import { FacialAnimationDirector } from './character/FacialAnimationDirector.js';
 import { WeaponGripSolver } from './character/WeaponGripSolver.js';
 import { HeroChoreography } from './character/HeroChoreography.js';
+import { LobbyEmotePlayer } from './character/LobbyEmotePlayer.js';
 import { LocomotionController } from './character/LocomotionController.js';
 import { SkillVfxDirector } from './combat/SkillVfxDirector.js';
 import { WarModeController } from './combat/WarModeController.js';
@@ -44,13 +45,24 @@ const _camWorldDir = new THREE.Vector3();
 class RapsonyxGameApp {
   constructor() {
     this.canvas = document.getElementById('rapsonyx-webgl-canvas');
+    this.backdropLayerEl = document.getElementById('lobby-backdrop-layer');
     this.portraitOverlayEl = document.getElementById('portrait-guard-overlay');
     this.portraitEnterBtn = document.getElementById('btn-portrait-fullscreen');
 
     this.mode = 'GATE'; // 'GATE' | 'LOBBY' | 'PLAYING'
-    this.activeHeroId = 'freya';
+    this.activeHeroId = 'christy';
     this.activeMapId = 'lobby_terrarium';
     this.lobbyCamDist = 4.35;
+    this.isHalfBodyLobby = false;
+    this.halfBodyRoot = null;
+    this.halfBodyYaw = 0;
+    this.targetHalfBodyYaw = 0;
+    this.halfBodyBoxInfo = null;
+    this.halfBodyCamConfig = { baseX: -0.025, targetY: 0.77, camZ: 2.02 };
+    this.cursorNormX = 0;
+    this.cursorNormY = 0;
+    this.smoothCursorX = 0;
+    this.smoothCursorY = 0;
     this.lastRenderStamp = 0;
     this.fixedAccumulator = 0;
     this.lastFrameTime = performance.now();
@@ -82,21 +94,23 @@ class RapsonyxGameApp {
       GraphicsPresetManager.applyActiveConfig();
     }
 
-    // 2. Initialize Three.js WebGL2 Engine
+    // 2. Initialize Three.js WebGL2 Engine (alpha transparent in Lobby for latarlobby.jpg backdrop)
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
+      alpha: true,
       antialias: GraphicsPresetManager.activeConfig.id !== 'LOW',
       powerPreference: 'high-performance',
       stencil: false
     });
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.shadowMap.enabled = GraphicsPresetManager.activeConfig.shadows !== 'blob';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 2500);
-    this.camera.position.set(0, 1.85, 5.2);
+    this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / Math.max(1, window.innerHeight), 0.15, 2500);
+    this.camera.position.set(-0.025, 0.785, 2.02);
 
     AssetRegistry.initLoaders(this.renderer);
     GraphicsPresetManager.attachRenderer(this.renderer);
@@ -108,6 +122,10 @@ class RapsonyxGameApp {
       avgFrameMs: Math.round(GraphicsPresetManager.avgFrameMs * 10) / 10,
       pixelRatio: this.renderer?.getPixelRatio?.(),
       preset: GraphicsPresetManager.activeConfig.id,
+      halfBodyMode: this.isHalfBodyLobby,
+      halfBodyBox: this.halfBodyBoxInfo,
+      backdropVisible: this.backdropLayerEl ? !this.backdropLayerEl.classList.contains('hidden') : false,
+      emote: this.emotePlayer?.getState?.() || null,
       usedJSHeapMB: performance?.memory?.usedJSHeapSize
         ? Math.round(performance.memory.usedJSHeapSize / 1048576)
         : null
@@ -122,6 +140,7 @@ class RapsonyxGameApp {
     this.facial = new FacialAnimationDirector();
     this.weaponSolver = new WeaponGripSolver();
     this.choreography = new HeroChoreography(this.scene);
+    this.emotePlayer = new LobbyEmotePlayer();
     this.locomotion = new LocomotionController(this.rigController, this.footIK, this.facial, this.weaponSolver);
     this.locomotion.attachCanvas(this.canvas);
     this.vfxDirector = new SkillVfxDirector(this.scene, this.renderer);
@@ -182,25 +201,62 @@ class RapsonyxGameApp {
     this.lobbyUi = new LobbyShowcaseUI({
       onSelectHeroReady: (heroId) => this.mountLobbyHero(heroId),
       onLaunchMatchOrWorld: (cfg) => this.launchGameplay(cfg),
-      onAtmosphereChanged: (presetId) => this.lighting.applyPreset(presetId, GraphicsPresetManager.activeConfig),
+      onAtmosphereChanged: (presetId) => this._applyLobbyAtmosphere(presetId),
       onOpenDownloadManager: () => this.downloadManager.open(),
       onOpenSettings: () => this.settingsUi.open(),
       onOpenProfile: (tab, heroId) => this.profileUi.open(tab, heroId),
-      onTurntableDrag: (dx) => this.choreography.rotateTurntable(dx),
+      onTurntableDrag: (dx) => {
+        if (this.isHalfBodyLobby) {
+          // Constrain horizontal turn strictly to -22 deg .. +22 deg (-0.384 .. +0.384 rad)
+          this.targetHalfBodyYaw = THREE.MathUtils.clamp(this.targetHalfBodyYaw + dx * 0.0055, -0.384, 0.384);
+        } else {
+          this.choreography.rotateTurntable(dx);
+        }
+      },
       onTurntableZoom: (deltaY) => {
+        if (this.isHalfBodyLobby) return;
         this.lobbyCamDist = THREE.MathUtils.clamp((this.lobbyCamDist || 4.35) + deltaY * 0.004, 2.6, 6.8);
       },
       onHeroTap: () => {
-        this.choreography.triggerTapReaction(this.rigController, this.facial, this.vfxDirector);
-        AudioDirector.playSfx('sfx_countdown_tick', { volume: 0.45 });
+        if (this.isHalfBodyLobby) {
+          this.emotePlayer?.handleTap?.();
+        } else {
+          this.choreography.triggerTapReaction(this.rigController, this.facial, this.vfxDirector);
+          AudioDirector.playSfx('sfx_countdown_tick', { volume: 0.45 });
+        }
+      },
+      onToggleEmote: () => {
+        if (this.isHalfBodyLobby) {
+          this.emotePlayer?.toggleEmoteIdle?.();
+        }
       },
       onTestSkill: (slot) => {
+        if (this.isHalfBodyLobby) {
+          this.emotePlayer?.handleTap?.();
+          return;
+        }
         const h = getHeroById(this.activeHeroId);
         const tc = TEAM_CONFIG[h.team] || TEAM_CONFIG.team_dream;
         this.choreography.playSkillPreview(slot, this.rigController, this.facial, this.vfxDirector, tc.colorHex);
       }
     });
     this.lobbyUi.init();
+
+    this.emotePlayer.onStateChange((st) => {
+      this.lobbyUi?.setEmoteState?.({
+        active: st.mode === 'EMOTE',
+        label: st.mode === 'EMOTE' ? 'Emote Intro' : 'Putar Emote'
+      });
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (this.mode !== 'LOBBY') return;
+      const nx = ((e.clientX / Math.max(1, window.innerWidth)) - 0.5) * 2;
+      const ny = ((e.clientY / Math.max(1, window.innerHeight)) - 0.5) * 2;
+      this.cursorNormX = nx;
+      this.cursorNormY = ny;
+      this.emotePlayer?.setCursorNormalized?.(nx, ny);
+    }, { passive: true });
 
     this.vsUi = new MatchLoadingScreenUI();
 
@@ -244,8 +300,13 @@ class RapsonyxGameApp {
       if (this.mode === 'PLAYING') this.worldManager.exploreMobility.toggleMount();
     });
 
-    // Global audio unlock on first pointer press
-    window.addEventListener('pointerdown', () => AudioDirector.unlock(), { once: true });
+    // Global audio unlock & delayed emote OGG sync on first pointer press anywhere
+    window.addEventListener('pointerdown', () => {
+      AudioDirector.unlock();
+      if (this.mode === 'LOBBY' && this.isHalfBodyLobby) {
+        this.emotePlayer?.syncAudioOnUserGesture?.();
+      }
+    }, { passive: true });
 
     // 6. Await Strict Pre-Entry Gatekeeper completion
     await gateBootPromise;
@@ -269,7 +330,8 @@ class RapsonyxGameApp {
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(this.mode === 'LOBBY' ? 42 : 58);
+    const targetFov = this.mode === 'LOBBY' ? (this.isHalfBodyLobby ? 34 : 42) : 58;
+    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(targetFov);
     this.camera.updateProjectionMatrix();
 
     if (this.postfx) {
@@ -283,13 +345,47 @@ class RapsonyxGameApp {
 
   _applyGraphicsChanges() {
     const cfg = GraphicsPresetManager.activeConfig;
-    this.renderer.shadowMap.enabled = cfg.shadows !== 'blob';
+    this.renderer.shadowMap.enabled = this.mode === 'PLAYING' && cfg.shadows !== 'blob';
     this.worldManager.renderDistance.applyTier(cfg.renderDistanceTier, this.renderer, this.lighting);
     this.footIK.enabled = Boolean(cfg.footIK);
     if (this.rigController.visualRoot) {
       RapsonyxCharacterShader.setOutlineVisible(this.rigController.visualRoot, cfg.outline);
     }
     this._resizeRenderer();
+  }
+
+  _applyLobbyAtmosphere(presetId) {
+    if (this.mode !== 'LOBBY') {
+      this.lighting.applyPreset(presetId, GraphicsPresetManager.activeConfig);
+      return;
+    }
+    if (this.backdropLayerEl) {
+      const filters = {
+        rapsonyx_morning: 'brightness(1.04) saturate(1.06)',
+        rapsonyx_day: 'none',
+        rapsonyx_mist: 'brightness(0.96) saturate(0.88)',
+        rapsonyx_sunset: 'brightness(0.95) sepia(0.18) saturate(1.15)',
+        rapsonyx_night: 'brightness(0.55) hue-rotate(15deg) saturate(0.85)'
+      };
+      this.backdropLayerEl.style.filter = filters[presetId] || 'none';
+    }
+    this.scene.background = null;
+    this.scene.fog = null;
+  }
+
+  _disposeHalfBodyHero() {
+    if (this.emotePlayer) {
+      this.emotePlayer.enterIdleMode();
+      this.emotePlayer.detach();
+    }
+    if (this.halfBodyRoot) {
+      if (this.halfBodyRoot.parent) {
+        this.halfBodyRoot.parent.remove(this.halfBodyRoot);
+      }
+      ResourceDisposer.disposeObject3D(this.halfBodyRoot);
+      this.halfBodyRoot = null;
+    }
+    this.halfBodyBoxInfo = null;
   }
 
   async enterLobby() {
@@ -302,6 +398,15 @@ class RapsonyxGameApp {
     this.inGameHud.hide();
     this.vsUi.hide();
 
+    // Hydrate garden backdrop from cached blob if available in IDB
+    AssetRegistry.getBlobUrl('lobby_bg_garden', 'image/jpeg')
+      .then((blobUrl) => {
+        if (blobUrl && this.backdropLayerEl) {
+          this.backdropLayerEl.style.backgroundImage = `url("${blobUrl}")`;
+        }
+      })
+      .catch(() => {});
+
     this.lobbyUi.setOnlineStatus('Online: Menghubungi Server...', false);
     this.netClient.pingBackendHealth().then((health) => {
       if (health.ok) {
@@ -313,15 +418,9 @@ class RapsonyxGameApp {
 
     this.activeMapId = 'lobby_terrarium';
     this.lobbyCamDist = 4.35;
-    this._resizeRenderer();
     await this.worldManager.loadMap('lobby_terrarium');
-    await this.mountLobbyHero(this.activeHeroId || 'freya');
-
-    // Showcase framing
-    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(42);
-    this.camera.updateProjectionMatrix();
-    this.camera.position.set(0.15, 1.52, this.lobbyCamDist);
-    this.camera.lookAt(0, 1.15, 0);
+    await this.mountLobbyHero(this.activeHeroId || 'christy');
+    this._resizeRenderer();
 
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
@@ -334,17 +433,132 @@ class RapsonyxGameApp {
   async mountLobbyHero(heroId) {
     this.activeHeroId = heroId;
     const heroMeta = getHeroById(heroId);
-    const teamCfg = TEAM_CONFIG[heroMeta.team] || TEAM_CONFIG.team_dream;
+    const teamCfg = TEAM_CONFIG[heroMeta.team] || TEAM_CONFIG.team_passion;
 
-    // Dispose old Hero GPU buffers cleanly before mounting next
+    // Cleanly release prior Lobby model / stand / emote
+    this._disposeHalfBodyHero();
     this.weaponSolver.dispose();
+    this.choreography.dispose();
     if (this.rigController.container.parent) {
       this.rigController.container.parent.remove(this.rigController.container);
     }
     this.rigController.dispose();
 
+    if (heroId === 'christy') {
+      this.isHalfBodyLobby = true;
+      this.halfBodyYaw = 0;
+      this.targetHalfBodyYaw = 0;
+
+      const [gltf] = await Promise.all([
+        AssetRegistry.loadGLTF('hero_christy_halfbody', this.renderer, {
+          cachePackId: 'starter_pack',
+          maxTextureSize: 2048
+        }),
+        this.emotePlayer.loaded
+          ? Promise.resolve(true)
+          : this.emotePlayer.loadEmote('lobby_emote_intro_bin', 'lobby_emote_intro_ogg').catch((err) => {
+              console.warn('[RAPSONYX] Emote load warning:', err?.message || err);
+              return false;
+            })
+      ]);
+
+      const model = gltf.scene;
+      model.position.set(0, 0, 0);
+      model.rotation.set(0, 0, 0);
+      model.scale.set(1, 1, 1);
+      model.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      let rawHeight = size.y;
+      let minY = box.min.y;
+      let centerX = (box.min.x + box.max.x) * 0.5;
+      let centerZ = (box.min.z + box.max.z) * 0.5;
+
+      // Guard against degenerate unskinned bounds under KHR_mesh_quantization
+      if (!Number.isFinite(rawHeight) || rawHeight < 0.35 || rawHeight > 12.0) {
+        const hipsBone = model.getObjectByName('mixamorig:Hips');
+        const headTop = model.getObjectByName('mixamorig:HeadTop_End') || model.getObjectByName('mixamorig:Head');
+        const vp1 = new THREE.Vector3();
+        const vp2 = new THREE.Vector3();
+        if (hipsBone && headTop) {
+          hipsBone.getWorldPosition(vp1);
+          headTop.getWorldPosition(vp2);
+          minY = vp1.y - 0.18;
+          rawHeight = Math.max(0.6, (vp2.y + 0.06) - minY);
+          centerX = vp1.x;
+          centerZ = vp1.z;
+        } else {
+          minY = 0;
+          rawHeight = 1.5;
+          centerX = 0;
+          centerZ = 0;
+        }
+      }
+
+      const targetHeight = 1.28;
+      const scaleFactor = targetHeight / Math.max(0.2, rawHeight);
+      model.scale.multiplyScalar(scaleFactor);
+      model.position.set(-centerX * scaleFactor, -minY * scaleFactor, -centerZ * scaleFactor);
+      model.updateMatrixWorld(true);
+
+      model.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.frustumCulled = false;
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (!m) continue;
+            if (m.map) m.map.colorSpace = THREE.SRGBColorSpace;
+            if (m.emissiveMap) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+            if (m.normalMap) m.normalMap.colorSpace = THREE.NoColorSpace;
+            if (m.roughnessMap) m.roughnessMap.colorSpace = THREE.NoColorSpace;
+            if (m.metalnessMap) m.metalnessMap.colorSpace = THREE.NoColorSpace;
+            if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.22);
+            if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.48);
+          }
+        }
+      });
+
+      const finalBox = new THREE.Box3().setFromObject(model);
+      const { baseX, targetY, camZ } = this.halfBodyCamConfig;
+      const root = new THREE.Group();
+      root.name = 'RAPSONYX_CHRISTY_HALFBODY_ROOT';
+      root.position.set(baseX, 0, 0);
+      root.add(model);
+      this.halfBodyRoot = root;
+      this.scene.add(root);
+
+      const fovDeg = ViewportDisplayManager.getAdaptiveFov(34);
+      const halfH = camZ * Math.tan(THREE.MathUtils.degToRad(fovDeg * 0.5));
+      this.halfBodyBoxInfo = {
+        rawHeight: Number(rawHeight.toFixed(3)),
+        minY: Number(finalBox.min.y.toFixed(3)),
+        maxY: Number(finalBox.max.y.toFixed(3)),
+        viewportBottomY: Number((targetY - halfH).toFixed(3)),
+        viewportTopY: Number((targetY + halfH).toFixed(3))
+      };
+
+      this.camera.fov = fovDeg;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.set(baseX, targetY + 0.015, camZ);
+      this.camera.lookAt(baseX, targetY, 0);
+
+      this.emotePlayer.attach(model);
+      this.emotePlayer.playIntroEmote();
+
+      try {
+        await this.renderer.compileAsync(this.scene, this.camera);
+      } catch (_) {}
+      return;
+    }
+
+    // Full-body On-Demand Showcase Hero (over latarlobby.jpg, zero dark altar)
+    this.isHalfBodyLobby = false;
     const gltf = await AssetRegistry.loadGLTF(heroMeta.heroGlbPath, this.renderer, {
-      cachePackId: heroId === 'freya' ? 'pkg_starter' : `hero_${heroId}`
+      cachePackId: `hero_${heroId}`
     });
 
     this.rigController.mountFromGLTF(gltf, {
@@ -357,7 +571,17 @@ class RapsonyxGameApp {
     await this.facial.initConfig();
     this.facial.attachHero(this.rigController.visualRoot);
     await this.weaponSolver.attachWeaponForHero(heroMeta, this.rigController, this.renderer);
-    await this.choreography.mountStandForHero(heroMeta, this.rigController, this.renderer);
+    this.choreography.showcaseRoot.add(this.rigController.container);
+    if (!this.choreography.showcaseRoot.parent) {
+      this.scene.add(this.choreography.showcaseRoot);
+    }
+    this.rigController.container.position.set(0, 0, 0);
+
+    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(42);
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(0.15, 1.52, this.lobbyCamDist);
+    this.camera.lookAt(0, 1.15, 0);
+    AudioDirector.playBgm('bgm_01_lobby_pad');
 
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
@@ -370,19 +594,34 @@ class RapsonyxGameApp {
     const mapCfg = MAP_CATALOG[mapId] || MAP_CATALOG.arena_colosseum;
 
     this.lobbyUi.hide();
+    this._disposeHalfBodyHero();
+    this.isHalfBodyLobby = false;
+    if (this.backdropLayerEl) this.backdropLayerEl.style.filter = 'none';
     SceneDirector.goTo('match_loading');
     this.choreography.dispose();
 
     // Prepare Hero + War Combatants preview before VS screen
     const playerMeta = getHeroById(heroId);
     this.vsUi.show({ mapId, playerTeam: playerMeta.team, combatants: [{ heroId, team: playerMeta.team, isPlayer: true }] });
-    this.vsUi.setProgress(28, `Mengunduh peta ${mapCfg.name}...`);
+    this.vsUi.setProgress(15, `Mengunduh peta ${mapCfg.name}...`);
 
     await this.worldManager.loadMap(mapId, (pct) => {
-      this.vsUi.setProgress(28 + pct * 45, `Memuat arena ${mapCfg.name}...`);
+      this.vsUi.setProgress(15 + pct * 42, `Memuat arena ${mapCfg.name}...`);
     });
 
-    this.vsUi.setProgress(78, 'Merakit rig karakter 67-tulang & Foot IK...');
+    if (!isHeroCoreCached(heroId)) {
+      this.vsUi.setProgress(60, `Mengunduh model tempur full-body ${playerMeta.name}...`);
+      const coreFiles = [playerMeta.heroGlbPath, playerMeta.weaponAnimPath, playerMeta.heroJsonPath].filter(Boolean);
+      for (let i = 0; i < coreFiles.length; i++) {
+        await AssetRegistry.fetchAssetArrayBuffer(coreFiles[i], {
+          saveToCache: true,
+          packId: `hero_${heroId}`
+        }).catch(() => {});
+        this.vsUi.setProgress(60 + ((i + 1) / coreFiles.length) * 16, `Mengunduh ${playerMeta.name}...`);
+      }
+    }
+
+    this.vsUi.setProgress(78, 'Merakit rig karakter & Foot IK...');
     await this.mountHeroForGameplay(heroMeta);
 
     let activeSpellIcon = 'assets/ui/backdrops/ui_rapsodi/spells/spell_flicker.webp';
@@ -493,15 +732,38 @@ class RapsonyxGameApp {
     GraphicsPresetManager.recordFrame(frameMs, now);
 
     if (this.mode === 'LOBBY') {
-      this.camera.position.z = THREE.MathUtils.lerp(
-        this.camera.position.z,
-        this.lobbyCamDist || 4.35,
-        Math.min(1, dt * 8)
-      );
-      this.choreography.updateShowcase(dt, this.rigController, this.facial);
-      this.weaponSolver.update(dt, this.rigController);
-      this.worldManager.update(dt, null);
-      this.vfxDirector.update(dt, this.camera, null);
+      if (this.isHalfBodyLobby && this.halfBodyRoot) {
+        const prevYaw = this.halfBodyYaw;
+        this.halfBodyYaw = THREE.MathUtils.lerp(this.halfBodyYaw, this.targetHalfBodyYaw, Math.min(1, dt * 10));
+        const dragVelY = (this.halfBodyYaw - prevYaw) / Math.max(0.001, dt);
+        this.halfBodyRoot.rotation.y = this.halfBodyYaw;
+
+        this.smoothCursorX = THREE.MathUtils.lerp(this.smoothCursorX, this.cursorNormX, Math.min(1, dt * 6));
+        this.smoothCursorY = THREE.MathUtils.lerp(this.smoothCursorY, this.cursorNormY, Math.min(1, dt * 6));
+        const { baseX, targetY, camZ } = this.halfBodyCamConfig;
+        this.camera.position.set(
+          baseX + this.smoothCursorX * 0.065,
+          targetY + 0.015 - this.smoothCursorY * 0.022,
+          camZ
+        );
+        this.camera.lookAt(baseX, targetY, 0);
+
+        if (this.backdropLayerEl) {
+          this.backdropLayerEl.style.transform = `translate3d(${(-this.smoothCursorX * 8).toFixed(1)}px, ${(-this.smoothCursorY * 5).toFixed(1)}px, 0) scale(1.03)`;
+        }
+        this.emotePlayer?.update(dt, dragVelY);
+        this.worldManager.update(dt, null);
+      } else {
+        this.camera.position.z = THREE.MathUtils.lerp(
+          this.camera.position.z,
+          this.lobbyCamDist || 4.35,
+          Math.min(1, dt * 8)
+        );
+        this.choreography.updateShowcase(dt, this.rigController, this.facial);
+        this.weaponSolver.update(dt, this.rigController);
+        this.worldManager.update(dt, null);
+        this.vfxDirector.update(dt, this.camera, null);
+      }
     } else if (this.mode === 'PLAYING') {
       if (this.vfxDirector.consumeHitstop(dt)) {
         this.postfx.render();

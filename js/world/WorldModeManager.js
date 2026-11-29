@@ -45,70 +45,70 @@ export class WorldModeManager {
     this.unloadCurrentWorld();
     this.activeMapId = mapCfg.id;
 
-    // Synchronize lighting preset + exposure + IBL + render distance
     const presetCfg = GraphicsPresetManager.activeConfig;
+    if (mapCfg.id === 'lobby_terrarium') {
+      if (this.renderer) {
+        this.renderer.shadowMap.enabled = false;
+        this.renderer.setClearColor(0x000000, 0);
+      }
+      this.scene.fog = null;
+      this.scene.background = null;
+      this.lighting.applyModeExposure('LOBBY', presetCfg.toneMapping);
+      this.renderDistance.applyTier(presetCfg.renderDistanceTier, this.renderer, this.lighting);
+      await this.lighting.applyEnvironmentIBL(mapCfg.iblAlias, 'pmrem');
+      this.scene.environmentIntensity = 0.36;
+      await this._loadLobby(mapCfg, onProgress);
+      return mapCfg;
+    }
+
+    if (this.renderer) {
+      this.renderer.setClearColor(0x95c8f0, 1);
+      this.renderer.shadowMap.enabled = (presetCfg.shadowMapSize || 0) > 0;
+    }
+    // Synchronize lighting preset + exposure + IBL + render distance
     this.lighting.applyPreset(mapCfg.atmosphere || 'rapsonyx_day', presetCfg);
     this.lighting.applyModeExposure(mapCfg.mode, presetCfg.toneMapping);
     this.renderDistance.applyTier(presetCfg.renderDistanceTier, this.renderer, this.lighting);
-    const useIblMode = mapCfg.id === 'lobby_terrarium' ? 'pmrem' : presetCfg.ibLMode;
-    await this.lighting.applyEnvironmentIBL(mapCfg.iblAlias, useIblMode);
+    await this.lighting.applyEnvironmentIBL(mapCfg.iblAlias, presetCfg.ibLMode);
 
-    if (mapCfg.id === 'lobby_terrarium') {
-      if (this.renderer) this.renderer.shadowMap.enabled = false;
-      await this._loadLobby(mapCfg, onProgress);
+    if (mapCfg.id === 'sandbox_open_world') {
+      await this._loadOpenWorld11km(mapCfg, onProgress);
+    } else if (mapCfg.id === 'sandbox_valley') {
+      await this._loadValleySandbox(mapCfg, onProgress);
     } else {
-      if (this.renderer) this.renderer.shadowMap.enabled = (presetCfg.shadowMapSize || 0) > 0;
-      if (mapCfg.id === 'sandbox_open_world') {
-        await this._loadOpenWorld11km(mapCfg, onProgress);
-      } else if (mapCfg.id === 'sandbox_valley') {
-        await this._loadValleySandbox(mapCfg, onProgress);
-      } else {
-        await this._loadArena(mapCfg, onProgress);
-      }
+      await this._loadArena(mapCfg, onProgress);
     }
 
     return mapCfg;
   }
 
-  async _loadLobby(mapCfg, onProgress) {
+  async _loadLobby(_mapCfg, _onProgress) {
     const group = new THREE.Group();
     group.name = 'RAPSONYX_WORLD_LOBBY';
 
-    try {
-      const gltf = await AssetRegistry.loadGLTF(mapCfg.modelAlias, this.renderer, {
-        cachePackId: mapCfg.packageId,
-        onProgress
-      });
-      const root = gltf.scene;
-      RapsonyxWorldShader.normalizeWorldMaterials(root, false);
-      root.traverse((obj) => {
-        if (obj.isMesh) {
-          obj.castShadow = false;
-          obj.receiveShadow = true;
-        }
-      });
-      group.add(root);
-      this.physics.registerFloorMeshes(root);
-    } catch (_) {
-      // Fallback dark obsidian pedestal floor if GLB failed
-      const deck = new THREE.Mesh(
-        new THREE.CylinderGeometry(18, 20, 0.8, 36),
-        new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.42, metalness: 0.25 })
-      );
-      deck.position.y = -0.4;
-      deck.receiveShadow = true;
-      group.add(deck);
-    }
+    // Sunny garden outdoor lighting synchronized with startup/latarlobby.jpg
+    this.lighting.ambientLight.color.setHex(0xffffff);
+    this.lighting.ambientLight.intensity = 0.22;
 
-    // Lightweight shadowless cyan rim fill for Lobby Showcase
-    this.lobbyRimSpotLight = new THREE.DirectionalLight(0x7dd3fc, 0.95);
-    this.lobbyRimSpotLight.position.set(-2.4, 3.0, -2.8);
+    this.lighting.hemiLight.color.setHex(0xd8f0ff);
+    this.lighting.hemiLight.groundColor.setHex(0x7da85b);
+    this.lighting.hemiLight.intensity = 1.1;
+
+    this.lighting.sunLight.color.setHex(0xfff6e8);
+    this.lighting.sunLight.intensity = 1.8;
+    this.lighting.sunLight.position.set(2.6, 3.8, 3.4);
+    this.lighting.sunLight.target.position.set(0, 0.9, 0);
+    this.lighting.sunLight.target.updateMatrixWorld();
+    this.lighting.sunLight.castShadow = false;
+
+    // Soft cool rim light from behind to separate hair & costume against sunny greenery
+    this.lobbyRimSpotLight = new THREE.DirectionalLight(0xd8f4ff, 0.85);
+    this.lobbyRimSpotLight.position.set(-2.2, 2.4, -3.2);
     this.lobbyRimSpotLight.castShadow = false;
     group.add(this.lobbyRimSpotLight);
 
     this.activeWorldGroup = group;
     this.scene.add(group);
-    AudioDirector.playBgm('bgm_01_lobby_pad');
   }
 
   async _loadArena(mapCfg, onProgress) {

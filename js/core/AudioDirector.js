@@ -6,6 +6,7 @@
 
 import { AssetRegistry } from './AssetRegistry.js';
 import { GraphicsPresetManager } from './GraphicsPresetManager.js';
+import { EventBus } from './EventBus.js';
 
 export class AudioDirectorService {
   constructor() {
@@ -73,12 +74,14 @@ export class AudioDirectorService {
   }
 
   setMuted(muted) {
-    GraphicsPresetManager.updateSetting('audioMuted', Boolean(muted));
+    const val = Boolean(muted);
+    GraphicsPresetManager.updateSetting('audioMuted', val);
     this.syncVolumes();
     if (this._loadingAudioEl) {
-      this._loadingAudioEl.muted = Boolean(muted);
+      this._loadingAudioEl.muted = val;
     }
-    return Boolean(muted);
+    EventBus.emit('audio:muteChanged', val);
+    return val;
   }
 
   toggleMute() {
@@ -134,6 +137,16 @@ export class AudioDirectorService {
     }
   }
 
+  stopBgm() {
+    if (this.activeBgmSource) {
+      try {
+        this.activeBgmSource.stop();
+      } catch (_) {}
+      this.activeBgmSource = null;
+    }
+    this.activeBgmAlias = null;
+  }
+
   async playBgm(aliasOrPath) {
     this.stopLoadingBgm();
     const ctx = this.ensureContext();
@@ -142,12 +155,7 @@ export class AudioDirectorService {
     const audioBuf = await this._decodeAudio(aliasOrPath);
     if (!audioBuf) return;
 
-    if (this.activeBgmSource) {
-      try {
-        this.activeBgmSource.stop();
-      } catch (_) {}
-      this.activeBgmSource = null;
-    }
+    this.stopBgm();
 
     const src = ctx.createBufferSource();
     src.buffer = audioBuf;

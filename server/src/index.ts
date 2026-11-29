@@ -18,6 +18,7 @@ import { createClient } from '@libsql/client';
 
 const PORT = Number(process.env.PORT || 7860);
 const ORIGIN_REPO = process.env.RAPSONYX_ORIGIN_REPO || 'ashazeneca/onyxpure-live-cdn';
+const HALFBODY_REPO = process.env.RAPSONYX_HALFBODY_REPO || 'ashazeneca/onyxpure-halfbody-interactive-30mb';
 const ORIGIN_BRANCH = process.env.RAPSONYX_ORIGIN_BRANCH || 'main';
 const CACHE_TTL = process.env.RAPSONYX_CACHE_TTL || '31536000';
 const VOICE_DISABLED = (process.env.RAPSONYX_DISABLE_VOICE || 'true') === 'true';
@@ -135,6 +136,7 @@ function healthPayload() {
     service: 'rapsonyx-server',
     version: 'rapsonyx-v3',
     originRepo: ORIGIN_REPO,
+    halfbodyRepo: HALFBODY_REPO,
     originBranch: ORIGIN_BRANCH,
     voiceDisabled: VOICE_DISABLED,
     secretConfigured: Boolean(SECRET),
@@ -330,8 +332,15 @@ async function handleCdnProxy(req: Request, res: Response) {
     }
   }
 
-  const encodedPath = rawPath.split('/').filter(Boolean).map(encodeURIComponent).join('/');
-  const upstreamUrl = `https://huggingface.co/datasets/${ORIGIN_REPO}/resolve/${ORIGIN_BRANCH}/${encodedPath}`;
+  const isHalfbody = rawPath.startsWith('halfbody/');
+  const targetRepo = isHalfbody ? HALFBODY_REPO : ORIGIN_REPO;
+  const upstreamRelPath = isHalfbody ? rawPath.slice('halfbody/'.length) : rawPath;
+  if (!upstreamRelPath) {
+    res.status(400).send('Invalid Asset Path');
+    return;
+  }
+  const encodedPath = upstreamRelPath.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  const upstreamUrl = `https://huggingface.co/datasets/${targetRepo}/resolve/${ORIGIN_BRANCH}/${encodedPath}`;
 
   try {
     let currentUrl = upstreamUrl;
@@ -418,6 +427,10 @@ if (fs.existsSync(PUBLIC_DIR)) {
       res.setHeader('Access-Control-Allow-Origin', '*');
       if (filePath.endsWith('.js') || filePath.endsWith('.mjs')) {
         res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      } else if (filePath.endsWith('.ogg')) {
+        res.setHeader('Content-Type', 'audio/ogg');
+      } else if (filePath.endsWith('.bin')) {
+        res.setHeader('Content-Type', 'application/octet-stream');
       }
     }
   }));

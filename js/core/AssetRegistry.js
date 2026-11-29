@@ -310,7 +310,15 @@ const RAPSONYX_INTERNAL_PATHS = Object.freeze({
   loading_tip_05: 'assets/ui/items_decals/skyboxes_and_banners/loading_tips/loading_tip_05_open_world.webp',
   loading_tip_06: 'assets/ui/items_decals/skyboxes_and_banners/loading_tips/loading_tip_06_sovereign.webp',
 
-  // Default Freya Starter Alias
+  // Default Christy Half-Body Interactive Lobby Model & Local Lobby/Emote Assets
+  hero_christy_halfbody: 'halfbody/christy_halfbody/christy_halfbody_interactive_30mb.glb',
+  hero_christy_halfbody_manifest: 'halfbody/christy_halfbody/christy_halfbody_rig_manifest.json',
+  lobby_bg_garden: 'startup/latarlobby.jpg',
+  lobby_emotes_manifest: 'data/emotes/lobby_emotes_manifest.json',
+  lobby_emote_intro_bin: 'data/emotes/emote_1000486188.bin',
+  lobby_emote_intro_ogg: 'data/emotes/emote_1000486188.ogg',
+
+  // Default Freya Starter Alias (on-demand full-body combat/roster)
   hero_freya: 'assets/heroes/team_dream/freya_web_opt.glb',
   stand_freya: 'assets/stands/stands_42_custom_glb/team_dream/stand3d_freya_royal_caramel_cam.glb',
   weapon_freya: 'assets/weapons_anim/weapons_42_animated_glb/team_dream/weapon_anim_freya_staff.glb',
@@ -339,6 +347,10 @@ const RAPSONYX_INTERNAL_PATHS = Object.freeze({
   particle_variants_f32: 'assets/vfx/particles/mega_particles_10k/variants_10k/particle_variants_10000.f32',
   particle_variants_json: 'assets/vfx/particles/mega_particles_10k/variants_10k/particle_variants_manifest.json'
 });
+
+function isLocalStaticAsset(relPath) {
+  return relPath.startsWith('startup/') || relPath.startsWith('data/');
+}
 
 function isHeavyWorldChunk(relPath) {
   return (
@@ -380,6 +392,9 @@ class AssetRegistryService {
 
   toCdnUrl(aliasOrPath) {
     const rel = this.resolve(aliasOrPath);
+    if (isLocalStaticAsset(rel)) {
+      return rel;
+    }
     if (isHeavyWorldChunk(rel) || this._preferBackendRoute) {
       return toBackendUrl(rel);
     }
@@ -388,6 +403,9 @@ class AssetRegistryService {
 
   resolveFetchUrls(aliasOrPath) {
     const rel = this.resolve(aliasOrPath);
+    if (isLocalStaticAsset(rel)) {
+      return [rel, `${BACKEND_ORIGIN}/${rel}`];
+    }
     const primaryCdn = `${CDN_BASE_URL}/${rel}`;
     const hfProxy = toBackendUrl(rel);
     if (isHeavyWorldChunk(rel) || this._preferBackendRoute) {
@@ -425,11 +443,16 @@ class AssetRegistryService {
 
   async initLoaders(renderer = null) {
     if (this.gltfLoader) return this.gltfLoader;
-    const [{ GLTFLoader }, { DRACOLoader }, { KTX2Loader }] = await Promise.all([
+    const [{ GLTFLoader }, { DRACOLoader }, { KTX2Loader }, { MeshoptDecoder }] = await Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/loaders/DRACOLoader.js'),
-      import('three/addons/loaders/KTX2Loader.js')
+      import('three/addons/loaders/KTX2Loader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js')
     ]);
+
+    try {
+      await MeshoptDecoder.ready;
+    } catch (_) {}
 
     this.dracoLoader = new DRACOLoader();
     this.dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/libs/draco/gltf/');
@@ -447,6 +470,7 @@ class AssetRegistryService {
     this.gltfLoader = new GLTFLoader();
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
     this.gltfLoader.setKTX2Loader(this.ktx2Loader);
+    this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
     return this.gltfLoader;
   }
 

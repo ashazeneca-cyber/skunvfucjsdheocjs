@@ -37,6 +37,9 @@
   </script>
 </head>
 <body data-scene="splash">
+  <!-- Sunny Garden Half-Body Lobby Backdrop -->
+  <div id="lobby-backdrop-layer" class="lobby-backdrop-layer hidden" aria-hidden="true"></div>
+
   <!-- WebGL 3D Canvas -->
   <canvas id="rapsonyx-webgl-canvas" aria-label="RAPSONYX 3D Engine Viewport"></canvas>
 
@@ -195,17 +198,18 @@
         <div class="hero-showcase-plate frost-panel">
           <div class="showcase-plate-top">
             <div style="min-width:0;">
-              <div id="showcase-hero-name" style="font-family:var(--font-display);font-size:1.15rem;font-weight:800;color:var(--sky-primary);">Freya</div>
-              <div id="showcase-hero-meta" style="font-size:0.78rem;font-weight:700;">Team Dream • Fighter / EXP Lane</div>
-              <div id="showcase-hero-weapon" style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Valkyrie Twin Skyblades</div>
+              <div id="showcase-hero-name" style="font-family:var(--font-display);font-size:1.15rem;font-weight:800;color:var(--sky-primary);">Christy</div>
+              <div id="showcase-hero-meta" style="font-size:0.78rem;font-weight:700;color:#ffb347;">Team Passion • Marksman / Gold Lane (Global Snipe Carry)</div>
+              <div id="showcase-hero-weapon" style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Blazing Sun Crossbow (Busur Silang Surya Membara)</div>
             </div>
             <div id="showcase-hero-skills" style="display:flex;gap:5px;flex-shrink:0;"></div>
           </div>
           <div class="showcase-test-row">
-            <div style="display:flex;gap:5px;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button id="btn-lobby-emote" type="button" class="filter-chip active">Emote Intro</button>
               <button id="btn-test-s1" type="button" class="filter-chip">Uji S1</button>
               <button id="btn-test-s2" type="button" class="filter-chip">Uji S2</button>
-              <button id="btn-test-ult" type="button" class="filter-chip active">Uji ULT</button>
+              <button id="btn-test-ult" type="button" class="filter-chip">Uji ULT</button>
             </div>
             <button id="btn-hero-bio" type="button" class="rap-btn" style="min-height:28px;padding:3px 10px;font-size:0.72rem;">Bio &amp; Lore Hero</button>
           </div>

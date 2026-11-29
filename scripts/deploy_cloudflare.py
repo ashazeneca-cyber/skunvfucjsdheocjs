@@ -20,6 +20,7 @@ import uuid
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 PROJECT_NAME = 'rapsonyx'
 ORIGIN_REPO = 'ashazeneca/onyxpure-live-cdn'
+HALFBODY_REPO = 'ashazeneca/onyxpure-halfbody-interactive-30mb'
 DEFAULT_ACCOUNT_ID = ''
 
 IGNORE_DIRS = {'node_modules', '.git', '.wrangler', 'server', 'server-java', 'scripts'}
@@ -37,6 +38,8 @@ EXTRA_MIME = {
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
     '.glb': 'model/gltf-binary',
+    '.bin': 'application/octet-stream',
+    '.ogg': 'audio/ogg',
     '.txt': 'text/plain; charset=utf-8',
 }
 
@@ -300,6 +303,7 @@ def main():
                 'production': {
                     'env_vars': {
                         'RAPSONYX_ORIGIN_REPO': {'type': 'plain_text', 'value': ORIGIN_REPO},
+                        'RAPSONYX_HALFBODY_REPO': {'type': 'plain_text', 'value': HALFBODY_REPO},
                         'RAPSONYX_ORIGIN_BRANCH': {'type': 'plain_text', 'value': 'main'},
                         'RAPSONYX_CACHE_TTL': {'type': 'plain_text', 'value': '31536000'},
                         'RAPSONYX_DISABLE_VOICE': {'type': 'plain_text', 'value': 'true'},

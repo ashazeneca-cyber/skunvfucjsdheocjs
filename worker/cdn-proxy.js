@@ -96,10 +96,17 @@ export default {
     }
 
     const repo = env.RAPSONYX_ORIGIN_REPO || 'ashazeneca/onyxpure-live-cdn';
+    const halfbodyRepo = env.RAPSONYX_HALFBODY_REPO || 'ashazeneca/onyxpure-halfbody-interactive-30mb';
     const branch = env.RAPSONYX_ORIGIN_BRANCH || 'main';
     const ttl = env.RAPSONYX_CACHE_TTL || '31536000';
-    const encoded = rawPath.split('/').map(encodeURIComponent).join('/');
-    const upstreamUrl = `https://huggingface.co/datasets/${repo}/resolve/${branch}/${encoded}`;
+    const isHalfbody = rawPath.startsWith('halfbody/');
+    const targetRepo = isHalfbody ? halfbodyRepo : repo;
+    const upstreamRelPath = isHalfbody ? rawPath.slice('halfbody/'.length) : rawPath;
+    if (!upstreamRelPath) {
+      return new Response('Invalid Asset Path', { status: 400 });
+    }
+    const encoded = upstreamRelPath.split('/').map(encodeURIComponent).join('/');
+    let upstreamUrl = `https://huggingface.co/datasets/${targetRepo}/resolve/${branch}/${encoded}`;
 
     const hfSecret = env.RAPSONYX_SECRET || env[atob('T05ZWFBVUkVfU0VDUkVU')] || '';
     let upstreamRes = null;

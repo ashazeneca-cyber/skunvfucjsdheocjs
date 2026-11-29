@@ -20,7 +20,7 @@ export class ProfileModalUI {
     this.bodyEl = document.getElementById('profile-modal-body');
 
     this.activeTab = 'profile';
-    this.focusedHeroId = 'freya';
+    this.focusedHeroId = 'christy';
     this.selectedBuildSlot = 0;
     this.heroesBio = null;
     this.itemsData = null;
@@ -70,7 +70,7 @@ export class ProfileModalUI {
 
   async open(tab = 'profile', heroId = null) {
     if (heroId) this.focusedHeroId = heroId;
-    else this.focusedHeroId = GameStore.get('selectedHeroId') || 'freya';
+    else this.focusedHeroId = GameStore.get('selectedHeroId') || 'christy';
     this.activeTab = tab;
     this._syncTabBtns();
     openModalDialog(this.dialogEl);
@@ -222,7 +222,7 @@ export class ProfileModalUI {
   }
 
   _renderBuildTab() {
-    const heroId = this.focusedHeroId || GameStore.get('selectedHeroId') || 'freya';
+    const heroId = this.focusedHeroId || GameStore.get('selectedHeroId') || 'christy';
     const items = this.itemsData?.items || [];
     const buildIds = ProfileManager.getHeroBuild(heroId);
 

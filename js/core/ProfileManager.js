@@ -10,7 +10,7 @@ import { RankSystem } from '../combat/RankSystem.js';
 const DEFAULT_PROFILE = Object.freeze({
   playerId: '',
   nickname: 'Commander',
-  avatarHeroId: 'freya',
+  avatarHeroId: 'christy',
   rankStars: 12, // Starts Rookie I / Rising Star boundary
   matchesPlayed: 0,
   wins: 0,
@@ -149,7 +149,7 @@ class ProfileManagerService {
 
   recordMatchResult({
     won = false,
-    heroId = 'freya',
+    heroId = 'christy',
     arenaId = 'arena_colosseum',
     kills = 0,
     deaths = 0,

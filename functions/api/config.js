@@ -8,6 +8,7 @@ export async function onRequest(context) {
       backendHttp,
       backendWs,
       originRepo: env.RAPSONYX_ORIGIN_REPO || 'ashazeneca/onyxpure-live-cdn',
+      halfbodyRepo: env.RAPSONYX_HALFBODY_REPO || 'ashazeneca/onyxpure-halfbody-interactive-30mb',
       voiceDisabled: (env.RAPSONYX_DISABLE_VOICE || 'true') === 'true',
       timestamp: Date.now()
     }),

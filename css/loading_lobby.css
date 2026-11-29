@@ -252,7 +252,22 @@
   gap: 10px;
 }
 
-/* Stage 3: MOBA-Style Luminous Frost Lobby Overlay */
+/* Stage 3: Sunny Garden Half-Body Backdrop & MOBA Luminous Frost Lobby Overlay */
+.lobby-backdrop-layer {
+  position: fixed;
+  inset: -18px;
+  z-index: 0;
+  background-color: #cde8ff;
+  background-image: url('../startup/latarlobby.jpg');
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1.03);
+  transition: filter 0.35s ease;
+}
+
 #lobby-ui {
   position: fixed;
   inset: 0;

@@ -27,12 +27,16 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 SPACE_ID = os.environ.get('RAPSONYX_HF_SPACE', 'ashazeneca/botanalistiktl').strip()
 SPACE_URL = os.environ.get('RAPSONYX_SPACE_URL', 'https://ashazeneca-botanalistiktl.hf.space').rstrip('/')
 ORIGIN_REPO = os.environ.get('RAPSONYX_ORIGIN_REPO', 'ashazeneca/' + 'onyx' + 'pure-live-cdn').strip()
+HALFBODY_REPO = os.environ.get('RAPSONYX_HALFBODY_REPO', 'ashazeneca/' + 'onyx' + 'pure-halfbody-interactive-30mb').strip()
 
 STATIC_ITEMS = ['index.html', 'manifest.json', '_headers', '_routes.json', 'css', 'js', 'data', 'startup']
 
 
-def http_check(url: str, timeout: int = 20):
-    req = urllib.request.Request(url, method='GET', headers={'User-Agent': 'RAPSONYX-Space-Verify/1.0'})
+def http_check(url: str, timeout: int = 20, extra_headers=None):
+    hdrs = {'User-Agent': 'RAPSONYX-Space-Verify/1.0'}
+    if extra_headers:
+        hdrs.update(extra_headers)
+    req = urllib.request.Request(url, method='GET', headers=hdrs)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, dict(resp.headers.items()), resp.read()
@@ -52,6 +56,7 @@ def main():
     print(f'[1/5] Setting encrypted secret RAPSONYX_SECRET & Space variables on {SPACE_ID}...', flush=True)
     api.add_space_secret(repo_id=SPACE_ID, key='RAPSONYX_SECRET', value=cdn_secret)
     api.add_space_variable(repo_id=SPACE_ID, key='RAPSONYX_ORIGIN_REPO', value=ORIGIN_REPO)
+    api.add_space_variable(repo_id=SPACE_ID, key='RAPSONYX_HALFBODY_REPO', value=HALFBODY_REPO)
     api.add_space_variable(repo_id=SPACE_ID, key='RAPSONYX_ORIGIN_BRANCH', value='main')
     api.add_space_variable(repo_id=SPACE_ID, key='RAPSONYX_CACHE_TTL', value='31536000')
     api.add_space_variable(repo_id=SPACE_ID, key='RAPSONYX_DISABLE_VOICE', value='true')
@@ -71,7 +76,10 @@ def main():
             if not src_path.exists():
                 continue
             if src_path.is_dir():
-                shutil.copytree(src_path, pub / rel)
+                if rel == 'startup':
+                    shutil.copytree(src_path, pub / rel, ignore=shutil.ignore_patterns('rapsonyx_lobby_emotes'))
+                else:
+                    shutil.copytree(src_path, pub / rel)
             else:
                 shutil.copy2(src_path, pub / rel)
 
@@ -118,20 +126,26 @@ def main():
 
     print('[5/5] Verifying live endpoints on Space...', flush=True)
     checks = [
-        ('GET / (RAPSONYX Web)', f'{SPACE_URL}/', {200}, b'<title>RAPSONYX</title>'),
-        ('GET /health', f'{SPACE_URL}/health', {200}, b'"version":"rapsonyx-v3"'),
-        ('GET /api/health', f'{SPACE_URL}/api/health', {200}, b'"service":"rapsonyx-server"'),
-        ('GET /api/leaderboard', f'{SPACE_URL}/api/leaderboard', {200}, b'"leaderboard"'),
-        ('GET /data/heroes_42_bio.json (200)', f'{SPACE_URL}/data/heroes_42_bio.json', {200}, b'"freya"'),
-        ('GET /cdn Manifest 42 Hero (200)', f'{SPACE_URL}/cdn/assets/heroes/heroes_42_web_manifest.json', {200}, None),
-        ('GET /assets Manifest 42 Hero (200)', f'{SPACE_URL}/assets/heroes/heroes_42_web_manifest.json', {200}, None),
-        ('GET /cdn Background WebP (200)', f'{SPACE_URL}/cdn/assets/ui/backdrops/skyboxes_and_banners/bg_loading_' + 'onyx' + 'pure.webp', {200}, None),
-        ('Block voices_real (403)', f'{SPACE_URL}/cdn/assets/audio/voices_real/team_dream/freya/freya_01_jiko_01.ogg', {403}, None),
-        ('Block .npz (403)', f'{SPACE_URL}/cdn/assets/ai_brain/neural_motion/motion_matching_43k_nodes/motion_matching_aaa_43k_nodes_fp16.npz', {403}, None),
+        ('GET / (RAPSONYX Web)', f'{SPACE_URL}/', {200}, b'<title>RAPSONYX</title>', None),
+        ('GET /health', f'{SPACE_URL}/health', {200}, b'"version":"rapsonyx-v3"', None),
+        ('GET /api/health', f'{SPACE_URL}/api/health', {200}, b'"service":"rapsonyx-server"', None),
+        ('GET /api/leaderboard', f'{SPACE_URL}/api/leaderboard', {200}, b'"leaderboard"', None),
+        ('GET /startup/latarlobby.jpg (200)', f'{SPACE_URL}/startup/latarlobby.jpg', {200}, None, None),
+        ('GET /data/emotes/lobby_emotes_manifest.json (200)', f'{SPACE_URL}/data/emotes/lobby_emotes_manifest.json', {200}, b'RPXM_v1', None),
+        ('GET /data/emotes/emote_1000486188.bin (200)', f'{SPACE_URL}/data/emotes/emote_1000486188.bin', {200}, b'RPXM', None),
+        ('GET /data/emotes/emote_1000486188.ogg (206 Range)', f'{SPACE_URL}/data/emotes/emote_1000486188.ogg', {200, 206}, b'OggS', {'Range': 'bytes=0-31'}),
+        ('GET /cdn/halfbody rig manifest (200)', f'{SPACE_URL}/cdn/halfbody/christy_halfbody/christy_halfbody_rig_manifest.json', {200}, b'christy_halfbody', None),
+        ('GET /cdn/halfbody GLB header (206 Range)', f'{SPACE_URL}/cdn/halfbody/christy_halfbody/christy_halfbody_interactive_30mb.glb', {200, 206}, b'glTF', {'Range': 'bytes=0-31'}),
+        ('GET /data/heroes_42_bio.json (200)', f'{SPACE_URL}/data/heroes_42_bio.json', {200}, b'"freya"', None),
+        ('GET /cdn Manifest 42 Hero (200)', f'{SPACE_URL}/cdn/assets/heroes/heroes_42_web_manifest.json', {200}, None, None),
+        ('GET /assets Manifest 42 Hero (200)', f'{SPACE_URL}/assets/heroes/heroes_42_web_manifest.json', {200}, None, None),
+        ('GET /cdn Background WebP (200)', f'{SPACE_URL}/cdn/assets/ui/backdrops/skyboxes_and_banners/bg_loading_' + 'onyx' + 'pure.webp', {200}, None, None),
+        ('Block voices_real (403)', f'{SPACE_URL}/cdn/assets/audio/voices_real/team_dream/freya/freya_01_jiko_01.ogg', {403}, None, None),
+        ('Block .npz (403)', f'{SPACE_URL}/cdn/assets/ai_brain/neural_motion/motion_matching_43k_nodes/motion_matching_aaa_43k_nodes_fp16.npz', {403}, None, None),
     ]
     all_ok = True
-    for label, url, expected_codes, must_contain in checks:
-        code, hdrs, body = http_check(url)
+    for label, url, expected_codes, must_contain, extra_hdrs in checks:
+        code, hdrs, body = http_check(url, extra_headers=extra_hdrs)
         xstat = hdrs.get('X-Rapsonyx-Status', hdrs.get('x-rapsonyx-status', '-'))
         ok = (code in expected_codes) and (must_contain is None or must_contain in body)
         all_ok = all_ok and ok

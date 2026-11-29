@@ -5,6 +5,7 @@ export async function onRequest(context) {
     service: 'rapsonyx',
     status: 'ok',
     originRepo: env.RAPSONYX_ORIGIN_REPO || 'ashazeneca/onyxpure-live-cdn',
+    halfbodyRepo: env.RAPSONYX_HALFBODY_REPO || 'ashazeneca/onyxpure-halfbody-interactive-30mb',
     originBranch: env.RAPSONYX_ORIGIN_BRANCH || 'main',
     backendHttp: env.RAPSONYX_BACKEND_HTTP || 'https://ashazeneca-botanalistiktl.hf.space',
     voiceDisabled: (env.RAPSONYX_DISABLE_VOICE || 'true') === 'true',

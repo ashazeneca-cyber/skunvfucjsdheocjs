@@ -23,6 +23,7 @@ SPECIAL_NAMES = {'_headers', 'Dockerfile.java'}
 SKIP_DIRS = {'node_modules', '.git', '__pycache__', 'startup', 'target', 'dist'}
 
 ALLOWED_ORIGIN_REPO = 'ashazeneca/' + 'onyx' + 'pure-live-cdn'
+ALLOWED_HALFBODY_REPO = 'ashazeneca/' + 'onyx' + 'pure-halfbody-interactive-30mb'
 
 # Construct forbidden patterns dynamically to prevent self-match false positives
 P_ONYXPURE = 'onyx' + 'pure'
@@ -234,8 +235,8 @@ def main():
             if rel in {'scripts/audit-rapsonyx.py', 'scripts/verify_rapsonyx.py', 'scripts/deploy_hf_space.py'}:
                 continue
 
-            # Replace exact physical origin repo literal before scanning
-            cleaned = line.replace(ALLOWED_ORIGIN_REPO, '')
+            # Replace exact physical origin repo literals before scanning
+            cleaned = line.replace(ALLOWED_ORIGIN_REPO, '').replace(ALLOWED_HALFBODY_REPO, '')
             m = FORBIDDEN_GLOBAL_REGEX.search(cleaned)
             if m:
                 errors.append(f'{rel}:{lineno}: Forbidden legacy string {m.group(0)!r} -> {line.strip()}')

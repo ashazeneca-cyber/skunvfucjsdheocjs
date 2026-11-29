@@ -7,7 +7,7 @@ import { EventBus } from './EventBus.js';
 
 const INITIAL_STATE = {
   scene: 'splash', // 'splash' | 'loading' | 'lobby' | 'match_loading' | 'war' | 'sandbox'
-  selectedHeroId: 'freya',
+  selectedHeroId: 'christy',
   selectedArenaId: 'arena_colosseum',
   selectedAtmosphere: 'rapsonyx_day',
   selectedSpellId: 'spell_flicker',

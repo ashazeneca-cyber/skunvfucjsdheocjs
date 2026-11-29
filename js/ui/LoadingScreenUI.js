@@ -10,12 +10,12 @@ import { SceneDirector } from '../core/SceneDirector.js';
 import { enterMobileLandscapeFullscreen } from '../core/ViewportDisplayManager.js';
 
 const TIPS = [
-  { imgAlias: 'loading_tip_01', text: 'Koordinasi Ultimate tiga faksi di Colosseum membuka peluang Team Wipe beruntun.' },
-  { imgAlias: 'loading_tip_02', text: 'Grand Ocean Bridge: hancurkan Kristal Depan (5.500 HP) untuk membuka Perisai Nexus!' },
-  { imgAlias: 'loading_tip_03', text: 'Sky Sanctuary mempertemukan Dream, Love, dan Passion di antara kelopak sakura.' },
-  { imgAlias: 'loading_tip_04', text: 'Imperial Terrarium menampilkan seluruh 42 karakter dengan ekspresi & interaksi sentuhan.' },
-  { imgAlias: 'loading_tip_05', text: 'Dunia Terbuka 11.11 km terbagi menjadi 121 sektor dengan Mount & Glider langit.' },
-  { imgAlias: 'loading_tip_06', text: 'Seluruh paket aset yang sudah terunduh tersimpan lokal di rapsonyx-db.' }
+  { imgAlias: 'lobby_bg_garden', text: 'Lobby Showcase 3D kini hadir lebih ringan dengan model Christy Half-Body & kompresi Meshopt 2K.' },
+  { imgAlias: 'lobby_bg_garden', text: 'Ketuk Christy di panggung lobby untuk memutar ulang emote interaktif dengan sinkronisasi audio.' },
+  { imgAlias: 'lobby_bg_garden', text: 'Pilih salah satu dari 42 Hero Roster untuk mengunduh paket pertempuran full-body secara on-demand.' },
+  { imgAlias: 'lobby_bg_garden', text: 'Koordinasi Ultimate tiga faksi di Grand Colosseum membuka peluang Team Wipe beruntun.' },
+  { imgAlias: 'lobby_bg_garden', text: 'Dunia Terbuka 11.11 km terbagi menjadi 121 sektor dengan Mount & Glider langit.' },
+  { imgAlias: 'lobby_bg_garden', text: 'Seluruh paket aset yang sudah terunduh tersimpan lokal di rapsonyx-db.' }
 ];
 
 export class LoadingScreenUI {
@@ -172,7 +172,7 @@ export class LoadingScreenUI {
       this.statusEl.style.color = '#10b981';
     }
     if (this.phaseEl) {
-      this.phaseEl.textContent = 'NAI Engine • Paket Awal Lengkap';
+      this.phaseEl.textContent = 'NAI Engine • Christy (Team Passion) — Half-Body Lobby';
     }
     if (this.barFillEl) {
       this.barFillEl.style.width = '100%';

@@ -14,7 +14,7 @@ import { MAP_CATALOG, TEAM_CONFIG } from '../config/constants.js';
 import {
   ROSTER_42,
   getHeroById,
-  isHeroCoreCached
+  isHeroLobbyReady
 } from '../character/Roster42Directory.js';
 import { BATTLE_SPELLS_8, EMBLEMS_6 } from '../combat/ItemsSpellsEmblems.js';
 import { HeroDownloadModal } from './HeroDownloadModal.js';
@@ -30,7 +30,8 @@ export class LobbyShowcaseUI {
     onTurntableDrag,
     onTurntableZoom,
     onHeroTap,
-    onTestSkill
+    onTestSkill,
+    onToggleEmote
   }) {
     this.onSelectHeroReady = onSelectHeroReady;
     this.onLaunchMatchOrWorld = onLaunchMatchOrWorld;
@@ -42,6 +43,7 @@ export class LobbyShowcaseUI {
     this.onTurntableZoom = onTurntableZoom;
     this.onHeroTap = onHeroTap;
     this.onTestSkill = onTestSkill;
+    this.onToggleEmote = onToggleEmote;
 
     this.rootEl = document.getElementById('lobby-ui');
     this.rosterGridEl = document.getElementById('lobby-roster-grid');
@@ -62,6 +64,7 @@ export class LobbyShowcaseUI {
     this.muteBtn = document.getElementById('btn-lobby-mute');
     this.openBuildBtn = document.getElementById('btn-open-build');
     this.heroBioBtn = document.getElementById('btn-hero-bio');
+    this.emoteBtn = document.getElementById('btn-lobby-emote');
     this.onlinePillEl = document.getElementById('lobby-online-pill');
 
     // Showcase plate elements
@@ -77,7 +80,7 @@ export class LobbyShowcaseUI {
     this.dragSurfaceEl = document.getElementById('lobby-turntable-surface');
 
     this.heroDownloadModal = new HeroDownloadModal();
-    this.selectedHeroId = 'freya';
+    this.selectedHeroId = 'christy';
     this.selectedMapId = 'arena_colosseum';
     this.selectedSquadMode = 'SOLO';
     this.selectedSpellId = ProfileManager.getProfile().selectedSpell || BATTLE_SPELLS_8[0].id;
@@ -164,6 +167,7 @@ export class LobbyShowcaseUI {
     document.getElementById('btn-test-s1')?.addEventListener('click', () => this.onTestSkill?.('s1'));
     document.getElementById('btn-test-s2')?.addEventListener('click', () => this.onTestSkill?.('s2'));
     document.getElementById('btn-test-ult')?.addEventListener('click', () => this.onTestSkill?.('ult'));
+    this.emoteBtn?.addEventListener('click', () => this.onToggleEmote?.());
 
     if (this.launchBtn) {
       this.launchBtn.addEventListener('click', () => {
@@ -297,7 +301,7 @@ export class LobbyShowcaseUI {
 
     this.rosterGridEl.innerHTML = '';
     for (const hero of filtered) {
-      const cached = isHeroCoreCached(hero.id);
+      const cached = isHeroLobbyReady(hero.id);
       const isSelected = hero.id === this.selectedHeroId;
       const isDownloading = this.activeDownloadingHeroId === hero.id;
       const mbStr = (hero.bytes.total / 1048576).toFixed(1);
@@ -317,7 +321,7 @@ export class LobbyShowcaseUI {
   }
 
   _handleHeroCardClicked(heroId) {
-    if (isHeroCoreCached(heroId)) {
+    if (isHeroLobbyReady(heroId)) {
       this._activateHeroInLobby(heroId);
       return;
     }
@@ -367,6 +371,9 @@ export class LobbyShowcaseUI {
       this.plateMetaEl.style.color = teamCfg.colorHex;
     }
     if (this.plateWeaponEl) this.plateWeaponEl.textContent = h.weaponName;
+    if (this.emoteBtn) {
+      this.emoteBtn.classList.toggle('hidden', h.id !== 'christy');
+    }
     if (this.plateSkillsEl) {
       const sk = ['passive', 'skill_1', 'skill_2', 'ultimate'];
       this.plateSkillsEl.innerHTML = sk.map((slot) => {
@@ -374,6 +381,16 @@ export class LobbyShowcaseUI {
         const title = (h.skills[slot] || slot).replace(/"/g, '&quot;');
         return `<img src="${iconUrl}" alt="${slot}" title="${title}" style="width:30px;height:30px;border-radius:7px;border:1.5px solid ${teamCfg.colorHex};object-fit:cover;">`;
       }).join('');
+    }
+  }
+
+  setEmoteState({ active = true, label = null } = {}) {
+    if (!this.emoteBtn) return;
+    this.emoteBtn.classList.toggle('active', Boolean(active));
+    if (label) {
+      this.emoteBtn.textContent = label;
+    } else {
+      this.emoteBtn.textContent = active ? 'Emote Intro' : 'Putar Emote';
     }
   }
 }

@@ -43,6 +43,13 @@ class SceneDirectorService {
       }
     }
 
+    const backdropEl = document.getElementById('lobby-backdrop-layer');
+    if (backdropEl) {
+      const isLobby = sceneName === 'lobby';
+      backdropEl.classList.toggle('hidden', !isLobby);
+      backdropEl.setAttribute('aria-hidden', isLobby ? 'false' : 'true');
+    }
+
     EventBus.emit('scene:changed', { from: prev, to: sceneName, detail });
   }
 }

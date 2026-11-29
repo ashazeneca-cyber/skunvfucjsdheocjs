@@ -89,7 +89,7 @@ export const ROSTER_42 = Object.freeze(
       "atkRange": 2.75,
       "crit": 0.12
     },
-    "isDefault": true
+    "isDefault": false
   },
   {
     "id": "greesel",
@@ -1223,7 +1223,7 @@ export const ROSTER_42 = Object.freeze(
       "atkRange": 9.4,
       "crit": 0.2
     },
-    "isDefault": false
+    "isDefault": true
   },
   {
     "id": "muthe",
@@ -1776,11 +1776,11 @@ export const ROSTER_42 = Object.freeze(
 const HERO_MAP = new Map(ROSTER_42.map((h) => [h.id, h]));
 
 export function getHeroById(heroId) {
-  return HERO_MAP.get(heroId) || HERO_MAP.get('freya') || ROSTER_42[0];
+  return HERO_MAP.get(heroId) || HERO_MAP.get('christy') || ROSTER_42[0];
 }
 
 export function getDefaultHero() {
-  return HERO_MAP.get('freya') || ROSTER_42[0];
+  return HERO_MAP.get('christy') || ROSTER_42[0];
 }
 
 export function getHeroesByTeam(teamId) {
@@ -1838,6 +1838,16 @@ export function isHeroCoreCached(heroId) {
     LocalAssetCache.has(h.standPath) &&
     LocalAssetCache.has(h.weaponAnimPath)
   );
+}
+
+export function isHeroLobbyReady(heroId) {
+  if (heroId === 'christy') {
+    return (
+      LocalAssetCache.has('halfbody/christy_halfbody/christy_halfbody_interactive_30mb.glb') ||
+      isHeroCoreCached('christy')
+    );
+  }
+  return isHeroCoreCached(heroId);
 }
 
 export function getHeroCacheStatus(heroId) {

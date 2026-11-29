@@ -44,6 +44,7 @@ def check_configs(errors: list):
         'data/heroes_42_bio.json',
         'data/items_spells_emblems.json',
         'data/ranks_achievements.json',
+        'data/emotes/lobby_emotes_manifest.json',
     ]:
         try:
             json.loads((ROOT / rel).read_text(encoding='utf-8'))
@@ -194,6 +195,7 @@ def check_cf_function_redirect_unit(errors: list):
 
     fn_uri = (ROOT / 'functions/cdn/[[path]].js').resolve().as_uri()
     origin_repo = 'ashazeneca/' + 'onyx' + 'pure-live-cdn'
+    halfbody_repo = 'ashazeneca/' + 'onyx' + 'pure-halfbody-interactive-30mb'
     script = f"""
 import * as fnMod from {json.dumps(fn_uri)};
 const handler = fnMod.onRequest || fnMod.onRequestGet;
@@ -227,6 +229,7 @@ globalThis.fetch = async (url, init = {{}}) => {{
 const baseEnv = {{
   RAPSONYX_SECRET: 'test_sec_123',
   RAPSONYX_ORIGIN_REPO: {json.dumps(origin_repo)},
+  RAPSONYX_HALFBODY_REPO: {json.dumps(halfbody_repo)},
   RAPSONYX_ORIGIN_BRANCH: 'main'
 }};
 
@@ -242,6 +245,22 @@ if (resOk.status !== 200 || (await resOk.text()) !== 'GLB_OK') {{
 }}
 if (seen.length !== 2 || seen[0].auth !== 'Bearer test_sec_123' || seen[1].auth !== null) {{
   throw new Error('Auth header hop mismatch: ' + JSON.stringify(seen));
+}}
+
+// (a2) halfbody/ prefix routes to RAPSONYX_HALFBODY_REPO with auth on hop 1 and stripped on hop 2
+seen.length = 0;
+const resHb = await handler({{
+  request: new Request('https://rapsonyx.pages.dev/cdn/halfbody/christy_halfbody/christy_halfbody_interactive_30mb.glb'),
+  env: baseEnv,
+  params: {{ path: ['halfbody', 'christy_halfbody', 'christy_halfbody_interactive_30mb.glb'] }},
+  waitUntil: (p) => p
+}});
+const expectedHbUrl = 'https://huggingface.co/datasets/' + {json.dumps(halfbody_repo)} + '/resolve/main/christy_halfbody/christy_halfbody_interactive_30mb.glb';
+if (resHb.status !== 200 || (await resHb.text()) !== 'GLB_OK') {{
+  throw new Error('Expected 200 GLB_OK for halfbody, got ' + resHb.status);
+}}
+if (seen.length !== 2 || seen[0].url !== expectedHbUrl || seen[0].auth !== 'Bearer test_sec_123' || seen[1].auth !== null) {{
+  throw new Error('Halfbody route/auth mismatch: ' + JSON.stringify(seen));
 }}
 
 // (b) Block voice-over & offline weights with 403 X-Rapsonyx-Status: BLOCKED-403 / BLOCKED-VOICE-OVER
