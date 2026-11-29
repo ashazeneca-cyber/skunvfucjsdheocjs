@@ -61,7 +61,7 @@
     <img src="startup/logo%20pembuat.png" alt="Komunitas Pembuat RAPSONYX" class="splash-maker-logo" fetchpriority="high" decoding="async">
   </section>
 
-  <!-- Stage 2: Luminous Frost Loading Screen & Gatekeeper -->
+  <!-- Stage 2: Minimalist Cinematic Loading Screen & Starter Gatekeeper -->
   <section id="pre-entry-screen" class="hidden" aria-label="Pemuatan Starter Pack RAPSONYX">
     <div id="pre-entry-bg-layer" class="pre-entry-bg-layer" aria-hidden="true"></div>
 
@@ -71,7 +71,13 @@
           <img src="startup/logo%20pembuat.png" alt="Logo Pembuat" class="maker-pill-icon">
           <span>NAI ENGINE</span>
         </div>
-        <button id="btn-loading-mute" type="button" class="rap-btn" style="min-height:34px;padding:4px 10px;font-size:0.74rem;" title="Matikan/Hidupkan Suara">Suara: Nyala</button>
+        <button id="btn-loading-mute" type="button" class="rap-btn pre-entry-mute-btn" title="Matikan atau Hidupkan Suara">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" stroke-linejoin="round" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke-linecap="round" />
+          </svg>
+          <span id="loading-mute-label">Suara: Nyala</span>
+        </button>
       </div>
       <div class="startup-right-logos" aria-label="Logo Resmi &amp; Team RAPSONYX">
         <img src="startup/logo%20samping.jpg" alt="JKT48" class="startup-side-logo">
@@ -101,160 +107,196 @@
         <text x="652" y="98" text-anchor="middle" font-family="'Trade Winds', 'Marcellus', cursive" font-size="82" class="rap-calligraphy-char" style="--char-i: 7;">X</text>
       </svg>
       <div class="pre-entry-subtitle">Luminous Frost Arena &amp; 11.11 km Open World</div>
+
+      <button id="btn-enter-rapsonyx" type="button" class="pre-entry-start-trigger hidden" disabled>
+        <span class="start-trigger-title">START GAME</span>
+        <span class="start-trigger-divider" aria-hidden="true">
+          <span class="start-trigger-line"></span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 1l5 7-5 7-5-7z" />
+          </svg>
+          <span class="start-trigger-line"></span>
+        </span>
+        <span class="start-trigger-sub">CLICK TO BEGIN</span>
+      </button>
     </div>
 
-    <div class="pre-entry-footer">
-      <div class="pre-entry-tip-box frost-panel">
-        <img id="pre-entry-tip-img" src="startup/logo%20samping.jpg" alt="Tips Pertarungan">
-        <div id="pre-entry-tip-text">Mempersiapkan ringkasan sistem RAPSONYX...</div>
-      </div>
-
-      <div class="pre-entry-gate-card frost-panel">
+    <div class="pre-entry-bottom">
+      <div id="pre-entry-progress-wrap" class="pre-entry-progress-wrap">
         <div class="gate-status-row">
           <span id="pre-entry-status-text" class="tabular-nums" role="status" aria-live="polite">MEMERIKSA PAKET UTAMA...</span>
-          <span id="pre-entry-phase-label" style="font-size:0.74rem;color:var(--text-muted);text-align:right;">NAI Engine</span>
+          <span id="pre-entry-phase-label" class="pre-entry-phase-label">NAI Engine</span>
         </div>
         <div class="gate-progress-track">
           <div id="pre-entry-progress-fill" class="gate-progress-fill"></div>
         </div>
-        <div class="gate-actions-row">
-          <button id="btn-retry-starter" type="button" class="rap-btn hidden">Muat Ulang Unduhan</button>
-          <button id="btn-enter-rapsonyx" type="button" class="rap-btn rap-btn-crystal" style="flex:1;" disabled>
-            MENUNGGU ASET WAJIB...
-          </button>
-        </div>
+        <button id="btn-retry-starter" type="button" class="rap-btn hidden" style="align-self:center;min-height:32px;padding:4px 16px;">Muat Ulang Unduhan</button>
       </div>
 
-      <div aria-hidden="true"></div>
+      <div id="pre-entry-engine-pill" class="pre-entry-engine-pill">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#38bdf8" stroke-width="1.8" aria-hidden="true">
+          <path d="M8 1.5L14.5 8 8 14.5 1.5 8z" />
+          <path d="M5.5 8l1.7 1.7L10.8 6" stroke="#34d399" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span id="pre-entry-engine-text">NAI Engine • Memeriksa Aset</span>
+      </div>
     </div>
   </section>
 
-  <!-- Stage 3: MOBA-Style Luminous Frost Lobby UI -->
+  <!-- Stage 3: Ultra-Clean Full-Screen Half-Body Lobby -->
   <main id="lobby-ui" class="hidden" aria-label="Lobby Showcase RAPSONYX">
     <header class="lobby-topbar">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <div class="lobby-top-group frost-panel">
-          <img src="startup/logo%20pembuat.png" alt="NAI Engine" class="maker-pill-icon" style="width:22px;height:22px;">
-          <strong style="font-family:var(--font-brand);letter-spacing:0.1em;color:var(--sky-primary);">RAPSONYX</strong>
-        </div>
-        <button id="lobby-profile-chip" type="button" class="lobby-profile-chip frost-panel" title="Buka Profil, Rank &amp; Pencapaian">
+      <div class="lobby-topbar-left">
+        <button id="lobby-profile-chip" type="button" class="lobby-profile-chip" title="Buka Profil, Rank &amp; Pencapaian">
           <img id="lobby-profile-avatar" src="startup/logo%20pembuat.png" alt="Avatar">
-          <div style="text-align:left;line-height:1.15;">
-            <div id="lobby-profile-nick" style="font-size:0.8rem;font-weight:800;">Commander</div>
-            <div style="display:flex;align-items:center;gap:4px;font-size:0.7rem;color:var(--sky-primary);font-weight:700;">
+          <div class="lobby-profile-meta">
+            <div id="lobby-profile-nick" class="lobby-profile-nick">Commander</div>
+            <div class="lobby-profile-rank">
               <img id="lobby-rank-icon" class="rap-icon-img" style="width:16px;height:16px;" alt="Rank">
               <span id="lobby-rank-name">Rookie II</span>
               <span id="lobby-rank-stars" class="tabular-nums">(12 Bintang)</span>
             </div>
           </div>
         </button>
-        <span id="lobby-online-pill" class="filter-chip tabular-nums" style="pointer-events:auto;">Cloud: Siap</span>
+        <span id="lobby-online-pill" class="lobby-online-pill tabular-nums">Cloud: Siap</span>
       </div>
 
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-        <div class="lobby-top-group frost-panel" style="padding:4px 8px;">
-          <button id="btn-lobby-mute" type="button" class="rap-btn" style="min-height:32px;padding:4px 10px;font-size:0.74rem;">Suara</button>
-          <button id="btn-lobby-profile" type="button" class="rap-btn" style="min-height:32px;padding:4px 10px;font-size:0.74rem;">Profil &amp; Rank</button>
-          <button id="btn-lobby-dm" type="button" class="rap-btn" style="min-height:32px;padding:4px 10px;font-size:0.74rem;">Unduhan</button>
-          <button id="btn-lobby-settings" type="button" class="rap-btn" style="min-height:32px;padding:4px 10px;font-size:0.74rem;">Pengaturan</button>
+      <div class="lobby-topbar-right">
+        <div class="lobby-top-actions">
+          <button id="btn-lobby-mute" type="button" class="lobby-top-btn" title="Matikan atau Hidupkan Suara">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4V5z" stroke-linejoin="round" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke-linecap="round" />
+            </svg>
+            <span id="lobby-mute-label">Suara</span>
+          </button>
+          <button id="btn-lobby-dm" type="button" class="lobby-top-btn" title="Manajer Unduhan">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke-linecap="round" />
+              <polyline points="7 10 12 15 17 10" stroke-linecap="round" stroke-linejoin="round" />
+              <line x1="12" y1="15" x2="12" y2="3" stroke-linecap="round" />
+            </svg>
+            <span>Unduhan</span>
+          </button>
+          <button id="btn-lobby-settings" type="button" class="lobby-top-btn" title="Pengaturan Grafis &amp; Audio">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>Pengaturan</span>
+          </button>
+          <button id="btn-lobby-profile" type="button" class="lobby-top-btn" title="Profil Komandan">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke-linecap="round" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            <span>Profil</span>
+          </button>
         </div>
-        <div class="startup-right-logos" aria-label="Logo Team RAPSONYX">
-          <img src="startup/logo%20samping.jpg" alt="JKT48" class="startup-side-logo" style="height:26px;">
-          <img src="startup/Passion.png" alt="Team Passion" class="startup-team-logo" style="height:28px;">
-          <img src="startup/dream.png" alt="Team Dream" class="startup-team-logo" style="height:28px;">
-          <img src="startup/love.png" alt="Team Love" class="startup-team-logo" style="height:28px;">
+        <div class="lobby-team-logos" aria-label="Logo Team RAPSONYX">
+          <img src="startup/logo%20samping.jpg" alt="JKT48" class="lobby-side-logo">
+          <img src="startup/Passion.png" alt="Team Passion" class="lobby-team-logo">
+          <img src="startup/dream.png" alt="Team Dream" class="lobby-team-logo">
+          <img src="startup/love.png" alt="Team Love" class="lobby-team-logo">
         </div>
       </div>
     </header>
 
-    <div class="lobby-main-split">
-      <!-- Left: 42 Hero Roster -->
-      <aside class="lobby-panel frost-panel" aria-label="Daftar 42 Hero RAPSONYX">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <strong style="font-family:var(--font-display);font-size:0.92rem;color:var(--sky-primary);">42 HERO ROSTER</strong>
-          <input id="lobby-hero-search" type="search" placeholder="Cari hero..." aria-label="Cari Hero" class="frost-input" style="width:120px;">
-        </div>
-        <div class="roster-filters">
-          <button type="button" class="filter-chip active" data-team-filter="all">Semua</button>
-          <button type="button" class="filter-chip" data-team-filter="team_dream">Dream</button>
-          <button type="button" class="filter-chip" data-team-filter="team_love">Love</button>
-          <button type="button" class="filter-chip" data-team-filter="team_passion">Passion</button>
-        </div>
-        <div id="lobby-roster-grid" class="roster-grid"></div>
-      </aside>
-
-      <!-- Center: Unobstructed 3D Stand Turntable & Skill Test Controls -->
-      <section id="lobby-turntable-surface" class="lobby-center-stage" aria-label="Panggung Hero 3D">
-        <div id="pedestal-ring-hud" class="pedestal-ring-hud hidden">
-          <svg width="86" height="86" viewBox="0 0 86 86" class="hero-dl-ring-svg">
-            <circle cx="43" cy="43" r="36" class="hero-dl-ring-bg" />
-            <circle id="pedestal-ring-fg" cx="43" cy="43" r="36" class="hero-dl-ring-fg" />
+    <!-- Open Full-Screen Showcase Stage + Compact Left Vertical Strip (max 3 icon buttons) -->
+    <section id="lobby-turntable-surface" class="lobby-center-stage" aria-label="Panggung Hero 3D">
+      <nav class="lobby-left-strip" aria-label="Pintasan Hero &amp; Komandan">
+        <button id="btn-hero-bio" type="button" class="lobby-strip-btn" title="Bio &amp; Lore Hero">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" stroke-linecap="round" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
           </svg>
-          <div id="pedestal-ring-pct" class="tabular-nums" style="font-weight:800;font-size:1rem;color:var(--sky-primary);">0%</div>
-          <div id="pedestal-ring-label" style="font-size:0.78rem;color:var(--text-secondary);font-weight:700;">MENGUNDUH 0%</div>
-          <button id="pedestal-ring-abort" type="button" class="rap-btn rap-btn-danger" style="min-height:30px;padding:4px 12px;font-size:0.74rem;">BATAL</button>
-        </div>
-
-        <div class="hero-showcase-plate frost-panel">
-          <div class="showcase-plate-top">
-            <div style="min-width:0;">
-              <div id="showcase-hero-name" style="font-family:var(--font-display);font-size:1.15rem;font-weight:800;color:var(--sky-primary);">Christy</div>
-              <div id="showcase-hero-meta" style="font-size:0.78rem;font-weight:700;color:#ffb347;">Team Passion • Marksman / Gold Lane (Global Snipe Carry)</div>
-              <div id="showcase-hero-weapon" style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Blazing Sun Crossbow (Busur Silang Surya Membara)</div>
-            </div>
-            <div id="showcase-hero-skills" style="display:flex;gap:5px;flex-shrink:0;"></div>
-          </div>
-          <div class="showcase-test-row">
-            <div style="display:flex;gap:5px;flex-wrap:wrap;">
-              <button id="btn-lobby-emote" type="button" class="filter-chip active">Emote Intro</button>
-              <button id="btn-test-s1" type="button" class="filter-chip">Uji S1</button>
-              <button id="btn-test-s2" type="button" class="filter-chip">Uji S2</button>
-              <button id="btn-test-ult" type="button" class="filter-chip">Uji ULT</button>
-            </div>
-            <button id="btn-hero-bio" type="button" class="rap-btn" style="min-height:28px;padding:3px 10px;font-size:0.72rem;">Bio &amp; Lore Hero</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Right: Mode, Private Room, Spell, Emblem, Build & Launch -->
-      <aside class="lobby-panel frost-panel" aria-label="Pilih Peta &amp; Mode Pertandingan">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-family:var(--font-display);font-size:0.9rem;color:var(--sky-primary);">ARENA &amp; DUNIA</strong>
-          <div style="display:flex;gap:4px;">
-            <button type="button" class="filter-chip active" data-squad-mode="SOLO">Solo</button>
-            <button type="button" class="filter-chip" data-squad-mode="DUO">Duo</button>
-            <button type="button" class="filter-chip" data-squad-mode="SQUAD">Squad</button>
-          </div>
-        </div>
-
-        <div id="lobby-map-list" class="mode-select-list"></div>
-
-        <div style="display:flex;gap:6px;align-items:center;">
-          <input id="lobby-room-code" type="text" maxlength="6" placeholder="Kode Room Privat (opsional)" aria-label="Kode Room Privat 6 Karakter" class="frost-input" style="flex:1;text-transform:uppercase;">
-          <button id="btn-room-create" type="button" class="rap-btn" style="min-height:30px;padding:4px 8px;font-size:0.72rem;">Buat Kode</button>
-        </div>
-
-        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;">
-          <select id="lobby-spell-select" aria-label="Battle Spell" class="frost-select"></select>
-          <select id="lobby-emblem-select" aria-label="Emblem Set" class="frost-select"></select>
-        </div>
-
-        <div style="display:flex;gap:6px;align-items:center;">
-          <select id="lobby-atmo-select" aria-label="Preset Cuaca &amp; Pencahayaan" class="frost-select" style="flex:1;">
-            <option value="rapsonyx_day">Atmosfer: Siang Seimbang</option>
-            <option value="rapsonyx_morning">Atmosfer: Fajar Cerah</option>
-            <option value="rapsonyx_mist">Atmosfer: Kabut Mist</option>
-            <option value="rapsonyx_sunset">Atmosfer: Senja Emas</option>
-            <option value="rapsonyx_night">Atmosfer: Malam Bulan</option>
-          </select>
-          <button id="btn-open-build" type="button" class="rap-btn" style="min-height:30px;padding:4px 8px;font-size:0.72rem;">Build 6</button>
-        </div>
-
-        <button id="btn-launch-game" type="button" class="rap-btn rap-btn-crystal" style="width:100%;min-height:44px;font-size:0.94rem;">
-          MULAI PERTEMPURAN / JELAJAH
+          <span>Bio &amp; Lore</span>
         </button>
-      </aside>
-    </div>
+        <button id="btn-open-build" type="button" class="lobby-strip-btn" title="Build 6 Slot Item">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+          </svg>
+          <span>Build 6</span>
+        </button>
+        <button id="btn-lobby-achievements" type="button" class="lobby-strip-btn" title="Pencapaian Komandan">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+            <path d="M4 22h16" />
+            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+            <path d="M18 2H6v7a6 6 0 0 0 12 0V2z" />
+          </svg>
+          <span>Capaian</span>
+        </button>
+      </nav>
+
+      <div id="pedestal-ring-hud" class="pedestal-ring-hud hidden">
+        <svg width="86" height="86" viewBox="0 0 86 86" class="hero-dl-ring-svg">
+          <circle cx="43" cy="43" r="36" class="hero-dl-ring-bg" />
+          <circle id="pedestal-ring-fg" cx="43" cy="43" r="36" class="hero-dl-ring-fg" />
+        </svg>
+        <div id="pedestal-ring-pct" class="tabular-nums" style="font-weight:800;font-size:1rem;color:var(--sky-primary);">0%</div>
+        <div id="pedestal-ring-label" style="font-size:0.78rem;color:var(--text-secondary);font-weight:700;">MENGUNDUH 0%</div>
+        <button id="pedestal-ring-abort" type="button" class="rap-btn rap-btn-danger" style="min-height:30px;padding:4px 12px;font-size:0.74rem;">BATAL</button>
+      </div>
+    </section>
+
+    <!-- Full-Width Bottom Dock Bar (covers lower skirt cutoff cleanly) -->
+    <footer class="lobby-bottom-dock" aria-label="Navigasi Utama Lobby">
+      <div class="dock-nav-group">
+        <button id="btn-dock-prep" type="button" class="dock-nav-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>Persiapan</span>
+        </button>
+        <button id="btn-dock-heroes" type="button" class="dock-nav-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Hero</span>
+        </button>
+        <button id="btn-dock-collection" type="button" class="dock-nav-btn">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+          </svg>
+          <span>Koleksi / Bio</span>
+        </button>
+        <button id="btn-lobby-emote" type="button" class="dock-nav-btn dock-emote-btn">
+          <svg id="lobby-emote-icon" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <polygon points="6,4 20,12 6,20" />
+          </svg>
+          <span id="lobby-emote-label">Putar Emote</span>
+        </button>
+      </div>
+
+      <div class="dock-cta-group">
+        <button id="btn-dock-mode" type="button" class="dock-skew-btn dock-mode-btn">
+          <span class="dock-skew-inner">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+            </svg>
+            <span class="dock-mode-labels">
+              <strong style="font-size:0.86rem;line-height:1.05;">Mode</strong>
+              <span id="lobby-dock-mode-sub" style="font-size:0.65rem;opacity:0.86;font-weight:600;">Grand Colosseum</span>
+            </span>
+          </span>
+        </button>
+        <button id="btn-launch-game" type="button" class="dock-skew-btn dock-play-btn">
+          <span class="dock-skew-inner">
+            <strong style="font-size:1.02rem;letter-spacing:0.12em;">MULAI</strong>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6,4 20,12 6,20" />
+            </svg>
+          </span>
+        </button>
+      </div>
+    </footer>
   </main>
 
   <!-- VS Match Loading Screen -->
@@ -518,12 +560,106 @@
     <div id="profile-modal-body" class="rap-modal-body"></div>
   </dialog>
 
+  <dialog id="lobby-hero-modal" class="rap-dialog lobby-hero-dialog" closedby="any" aria-labelledby="lobby-hero-modal-title">
+    <div class="rap-modal-header">
+      <div>
+        <h1 id="lobby-hero-modal-title" class="rap-modal-title">Pilih Hero (42 Roster)</h1>
+        <div id="lobby-hero-modal-active-label" style="font-size:0.78rem;color:var(--text-secondary);font-weight:700;">Aktif: Christy (Team Passion)</div>
+      </div>
+      <button id="lobby-hero-close" type="button" class="rap-btn" style="min-height:32px;padding:4px 12px;">Tutup</button>
+    </div>
+    <div class="rap-modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div class="roster-filters">
+          <button type="button" class="filter-chip active" data-team-filter="all">Semua (42)</button>
+          <button type="button" class="filter-chip" data-team-filter="team_dream">Team Dream</button>
+          <button type="button" class="filter-chip" data-team-filter="team_love">Team Love</button>
+          <button type="button" class="filter-chip" data-team-filter="team_passion">Team Passion</button>
+        </div>
+        <input id="lobby-hero-search" type="search" placeholder="Cari nama atau role..." aria-label="Cari Hero" class="frost-input" style="width:min(240px,100%);">
+      </div>
+      <div id="lobby-roster-grid" class="roster-grid"></div>
+    </div>
+  </dialog>
+
+  <dialog id="lobby-mode-modal" class="rap-dialog" closedby="any" aria-labelledby="lobby-mode-modal-title">
+    <div class="rap-modal-header">
+      <h1 id="lobby-mode-modal-title" class="rap-modal-title">Mode Pertandingan &amp; Dunia Terbuka</h1>
+      <button id="lobby-mode-close" type="button" class="rap-btn" style="min-height:32px;padding:4px 12px;">Tutup</button>
+    </div>
+    <div class="rap-modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong style="font-size:0.86rem;color:var(--sky-primary);">Ukuran Skuad</strong>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="filter-chip active" data-squad-mode="SOLO">Solo</button>
+          <button type="button" class="filter-chip" data-squad-mode="DUO">Duo</button>
+          <button type="button" class="filter-chip" data-squad-mode="SQUAD">Squad</button>
+        </div>
+      </div>
+
+      <div id="lobby-map-list" class="mode-select-list"></div>
+
+      <div class="settings-row" style="flex-wrap:wrap;">
+        <div style="flex:1;min-width:200px;">
+          <strong>Kode Room Privat</strong>
+          <div style="font-size:0.74rem;color:var(--text-muted);">Gabung atau buat kode room 6 karakter untuk mabar</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="lobby-room-code" type="text" maxlength="6" placeholder="ABCDEF" aria-label="Kode Room Privat 6 Karakter" class="frost-input" style="width:120px;text-transform:uppercase;">
+          <button id="btn-room-create" type="button" class="rap-btn rap-btn-crystal" style="min-height:34px;padding:4px 12px;font-size:0.78rem;">Buat Kode</button>
+        </div>
+      </div>
+
+      <div class="settings-row">
+        <strong>Atmosfer Latar Lobby</strong>
+        <select id="lobby-atmo-select" aria-label="Preset Cuaca &amp; Pencahayaan" class="frost-select" style="width:min(240px,100%);">
+          <option value="rapsonyx_day">Siang Seimbang</option>
+          <option value="rapsonyx_morning">Fajar Cerah</option>
+          <option value="rapsonyx_mist">Kabut Mist</option>
+          <option value="rapsonyx_sunset">Senja Emas</option>
+          <option value="rapsonyx_night">Malam Bulan</option>
+        </select>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="lobby-prep-modal" class="rap-dialog" closedby="any" aria-labelledby="lobby-prep-modal-title">
+    <div class="rap-modal-header">
+      <h1 id="lobby-prep-modal-title" class="rap-modal-title">Persiapan Pertempuran</h1>
+      <button id="lobby-prep-close" type="button" class="rap-btn" style="min-height:32px;padding:4px 12px;">Tutup</button>
+    </div>
+    <div class="rap-modal-body">
+      <div class="settings-row">
+        <div>
+          <strong>Battle Spell</strong>
+          <div style="font-size:0.74rem;color:var(--text-muted);">Pilih spell aktif saat memasuki arena</div>
+        </div>
+        <select id="lobby-spell-select" aria-label="Battle Spell" class="frost-select" style="width:min(260px,100%);"></select>
+      </div>
+      <div class="settings-row">
+        <div>
+          <strong>Emblem Set</strong>
+          <div style="font-size:0.74rem;color:var(--text-muted);">Bonus atribut dasar untuk role pilihan</div>
+        </div>
+        <select id="lobby-emblem-select" aria-label="Emblem Set" class="frost-select" style="width:min(260px,100%);"></select>
+      </div>
+      <div class="settings-row">
+        <div>
+          <strong>Susunan 6 Item Tempur</strong>
+          <div style="font-size:0.74rem;color:var(--text-muted);">Atur build rekomendasi per hero sebelum tanding</div>
+        </div>
+        <button id="btn-prep-open-build" type="button" class="rap-btn rap-btn-crystal">Atur Build 6 Slot</button>
+      </div>
+    </div>
+  </dialog>
+
   <script>
     (function () {
       function revealFallbackUi(statusMsg, phaseMsg) {
         var sp = document.getElementById('splash-intro-screen');
         var pre = document.getElementById('pre-entry-screen');
         var svg = document.getElementById('pre-entry-rapsonyx-svg');
+        var wrap = document.getElementById('pre-entry-progress-wrap');
         var st = document.getElementById('pre-entry-status-text');
         var ph = document.getElementById('pre-entry-phase-label');
         if (sp) sp.classList.add('hidden');
@@ -532,6 +668,7 @@
           pre.removeAttribute('aria-hidden');
         }
         if (svg) svg.classList.add('active');
+        if (wrap) wrap.classList.remove('hidden');
         if (document.body) document.body.dataset.scene = 'loading';
         if (st) st.textContent = statusMsg;
         if (ph) ph.textContent = phaseMsg;
@@ -540,13 +677,17 @@
       if (window.location && window.location.protocol === 'file:') {
         revealFallbackUi(
           'Mode file:// lokal diblokir CORS browser untuk modul ES6.',
-          'Buka RAPSONYX melalui server HTTPS online di bawah ini:'
+          'Buka RAPSONYX melalui server HTTPS online:'
         );
         var btnEnter = document.getElementById('btn-enter-rapsonyx');
         var btnAlt = document.getElementById('btn-retry-starter');
         if (btnEnter) {
+          btnEnter.classList.remove('hidden');
           btnEnter.disabled = false;
-          btnEnter.textContent = 'BUKA RAPSONYX ONLINE (HF SPACE)';
+          var ttl = btnEnter.querySelector('.start-trigger-title');
+          var sub = btnEnter.querySelector('.start-trigger-sub');
+          if (ttl) ttl.textContent = 'BUKA ONLINE (HF SPACE)';
+          if (sub) sub.textContent = 'KLIK UNTUK LANJUT';
           btnEnter.onclick = function () {
             window.location.href = 'https://ashazeneca-botanalistiktl.hf.space/';
           };

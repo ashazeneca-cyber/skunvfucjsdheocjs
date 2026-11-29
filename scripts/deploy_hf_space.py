@@ -77,7 +77,7 @@ def main():
                 continue
             if src_path.is_dir():
                 if rel == 'startup':
-                    shutil.copytree(src_path, pub / rel, ignore=shutil.ignore_patterns('rapsonyx_lobby_emotes'))
+                    shutil.copytree(src_path, pub / rel, ignore=shutil.ignore_patterns('rapsonyx_lobby_emotes', 'rapsonyx_lobby_emotes_v2_clean'))
                 else:
                     shutil.copytree(src_path, pub / rel)
             else:
@@ -131,7 +131,7 @@ def main():
         ('GET /api/health', f'{SPACE_URL}/api/health', {200}, b'"service":"rapsonyx-server"', None),
         ('GET /api/leaderboard', f'{SPACE_URL}/api/leaderboard', {200}, b'"leaderboard"', None),
         ('GET /startup/latarlobby.jpg (200)', f'{SPACE_URL}/startup/latarlobby.jpg', {200}, None, None),
-        ('GET /data/emotes/lobby_emotes_manifest.json (200)', f'{SPACE_URL}/data/emotes/lobby_emotes_manifest.json', {200}, b'RPXM_v1', None),
+        ('GET /data/emotes/lobby_emotes_manifest.json (200)', f'{SPACE_URL}/data/emotes/lobby_emotes_manifest.json', {200}, b'RAPSONYX_CHOREO_V2_CLEAN', None),
         ('GET /data/emotes/emote_1000486188.bin (200)', f'{SPACE_URL}/data/emotes/emote_1000486188.bin', {200}, b'RPXM', None),
         ('GET /data/emotes/emote_1000486188.ogg (206 Range)', f'{SPACE_URL}/data/emotes/emote_1000486188.ogg', {200, 206}, b'OggS', {'Range': 'bytes=0-31'}),
         ('GET /cdn/halfbody rig manifest (200)', f'{SPACE_URL}/cdn/halfbody/christy_halfbody/christy_halfbody_rig_manifest.json', {200}, b'christy_halfbody', None),

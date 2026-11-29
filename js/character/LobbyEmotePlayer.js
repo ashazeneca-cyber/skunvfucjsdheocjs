@@ -1,10 +1,10 @@
 /**
  * RAPSONYX Half-Body Interactive Lobby Emote Player (RPXM_v1 + OGG 0ms Sync)
- * - Parses binary RPXM_v1 header (16B LE) & 378B/frame payload into Float32Arrays
- * - Retargets 40 core/finger channels across 437-bone Christy rig via rest-pose deltas & slerp
- * - Maps 8 core blendshapes + viseme_aa + cursor eyeLook* across 36 GLB morph targets
- * - Locks frame timing to HTMLAudioElement.currentTime * fps (with seamless muted/autoplay fallback)
- * - Runs lightweight spring-damper secondary physics on Phys_Hair/Bang/FrontRibbon/JacketHem/SleeveLace
+ * - Parses binary RPXM_v1 (v2_clean choreography) into Float32Arrays
+ * - Flexible 40/40 bone binding across 437-bone Christy rig via restQuat * deltaQuat + slerp
+ * - Enforces jawOpen = 0 & all viseme_* = 0 every frame (zero chin/lip stretch)
+ * - Smooth audio fade-in (1.8s), last-2s tail fade-out + crossfade to Idle Manis, & manual fade-out
+ * - Calls skeleton.update() on all SkinnedMeshes + lightweight spring-damper secondary physics
  */
 
 import * as THREE from 'three';
@@ -14,68 +14,52 @@ import { EventBus } from '../core/EventBus.js';
 
 const EXPECTED_MAGIC = 'RPXM';
 const SPRING_CHAIN_PREFIX_RE = /^Phys_(Hair|Bang|FrontRibbon|JacketHem|SleeveLace)_(?:(.+?)_)?(\d+)$/i;
+const LOCKED_MOUTH_KEY_RE = /^(?:jawOpen|jawForward|jawLeft|jawRight|mouthFunnel|mouthPucker|mouthOpen|viseme_.*)$/i;
 
 const FINGER_BONE_MAP = Object.freeze([
-  [10, 'mixamorig:LeftHandThumb1', false, true],
-  [11, 'mixamorig:LeftHandThumb2', false, true],
-  [12, 'mixamorig:LeftHandThumb3', false, true],
-  [13, 'mixamorig:LeftHandIndex1', false, false],
-  [14, 'mixamorig:LeftHandIndex2', false, false],
-  [15, 'mixamorig:LeftHandIndex3', false, false],
-  [16, 'mixamorig:LeftHandMiddle1', false, false],
-  [17, 'mixamorig:LeftHandMiddle2', false, false],
-  [18, 'mixamorig:LeftHandMiddle3', false, false],
-  [19, 'mixamorig:LeftHandRing1', false, false],
-  [20, 'mixamorig:LeftHandRing2', false, false],
-  [21, 'mixamorig:LeftHandRing3', false, false],
-  [22, 'mixamorig:LeftHandPinky1', false, false],
-  [23, 'mixamorig:LeftHandPinky2', false, false],
-  [24, 'mixamorig:LeftHandPinky3', false, false],
-  [25, 'mixamorig:RightHandThumb1', true, true],
-  [26, 'mixamorig:RightHandThumb2', true, true],
-  [27, 'mixamorig:RightHandThumb3', true, true],
-  [28, 'mixamorig:RightHandIndex1', true, false],
-  [29, 'mixamorig:RightHandIndex2', true, false],
-  [30, 'mixamorig:RightHandIndex3', true, false],
-  [31, 'mixamorig:RightHandMiddle1', true, false],
-  [32, 'mixamorig:RightHandMiddle2', true, false],
-  [33, 'mixamorig:RightHandMiddle3', true, false],
-  [34, 'mixamorig:RightHandRing1', true, false],
-  [35, 'mixamorig:RightHandRing2', true, false],
-  [36, 'mixamorig:RightHandRing3', true, false],
-  [37, 'mixamorig:RightHandPinky1', true, false],
-  [38, 'mixamorig:RightHandPinky2', true, false],
-  [39, 'mixamorig:RightHandPinky3', true, false]
+  [10, 'mixamorig:LeftHandThumb1', ['LeftHandThumb1', 'L_Thumb1'], false, true],
+  [11, 'mixamorig:LeftHandThumb2', ['LeftHandThumb2', 'L_Thumb2'], false, true],
+  [12, 'mixamorig:LeftHandThumb3', ['LeftHandThumb3', 'L_Thumb3'], false, true],
+  [13, 'mixamorig:LeftHandIndex1', ['LeftHandIndex1', 'L_Index1'], false, false],
+  [14, 'mixamorig:LeftHandIndex2', ['LeftHandIndex2', 'L_Index2'], false, false],
+  [15, 'mixamorig:LeftHandIndex3', ['LeftHandIndex3', 'L_Index3'], false, false],
+  [16, 'mixamorig:LeftHandMiddle1', ['LeftHandMiddle1', 'L_Middle1'], false, false],
+  [17, 'mixamorig:LeftHandMiddle2', ['LeftHandMiddle2', 'L_Middle2'], false, false],
+  [18, 'mixamorig:LeftHandMiddle3', ['LeftHandMiddle3', 'L_Middle3'], false, false],
+  [19, 'mixamorig:LeftHandRing1', ['LeftHandRing1', 'L_Ring1'], false, false],
+  [20, 'mixamorig:LeftHandRing2', ['LeftHandRing2', 'L_Ring2'], false, false],
+  [21, 'mixamorig:LeftHandRing3', ['LeftHandRing3', 'L_Ring3'], false, false],
+  [22, 'mixamorig:LeftHandPinky1', ['LeftHandPinky1', 'L_Pinky1'], false, false],
+  [23, 'mixamorig:LeftHandPinky2', ['LeftHandPinky2', 'L_Pinky2'], false, false],
+  [24, 'mixamorig:LeftHandPinky3', ['LeftHandPinky3', 'L_Pinky3'], false, false],
+  [25, 'mixamorig:RightHandThumb1', ['RightHandThumb1', 'R_Thumb1'], true, true],
+  [26, 'mixamorig:RightHandThumb2', ['RightHandThumb2', 'R_Thumb2'], true, true],
+  [27, 'mixamorig:RightHandThumb3', ['RightHandThumb3', 'R_Thumb3'], true, true],
+  [28, 'mixamorig:RightHandIndex1', ['RightHandIndex1', 'R_Index1'], true, false],
+  [29, 'mixamorig:RightHandIndex2', ['RightHandIndex2', 'R_Index2'], true, false],
+  [30, 'mixamorig:RightHandIndex3', ['RightHandIndex3', 'R_Index3'], true, false],
+  [31, 'mixamorig:RightHandMiddle1', ['RightHandMiddle1', 'R_Middle1'], true, false],
+  [32, 'mixamorig:RightHandMiddle2', ['RightHandMiddle2', 'R_Middle2'], true, false],
+  [33, 'mixamorig:RightHandMiddle3', ['RightHandMiddle3', 'R_Middle3'], true, false],
+  [34, 'mixamorig:RightHandRing1', ['RightHandRing1', 'R_Ring1'], true, false],
+  [35, 'mixamorig:RightHandRing2', ['RightHandRing2', 'R_Ring2'], true, false],
+  [36, 'mixamorig:RightHandRing3', ['RightHandRing3', 'R_Ring3'], true, false],
+  [37, 'mixamorig:RightHandPinky1', ['RightHandPinky1', 'R_Pinky1'], true, false],
+  [38, 'mixamorig:RightHandPinky2', ['RightHandPinky2', 'R_Pinky2'], true, false],
+  [39, 'mixamorig:RightHandPinky3', ['RightHandPinky3', 'R_Pinky3'], true, false]
 ]);
 
 // Reusable scratch math objects (zero GC pressure in 60 FPS loop)
-const _upY = new THREE.Vector3(0, 1, 0);
-const _unitX = new THREE.Vector3(1, 0, 0);
-const _unitZ = new THREE.Vector3(0, 0, 1);
-const _v1 = new THREE.Vector3();
-const _v2 = new THREE.Vector3();
-const _v3 = new THREE.Vector3();
-const _vDir = new THREE.Vector3();
-const _vTargetDir = new THREE.Vector3();
 const _qA = new THREE.Quaternion();
 const _qB = new THREE.Quaternion();
 const _qC = new THREE.Quaternion();
 const _qDelta = new THREE.Quaternion();
-const _qSwing = new THREE.Quaternion();
+const _qSplit = new THREE.Quaternion();
+const _qExtra = new THREE.Quaternion();
 const _qTargetLocal = new THREE.Quaternion();
-const _qParentModel = new THREE.Quaternion();
-const _qDefaultModel = new THREE.Quaternion();
-const _qAppliedModel = new THREE.Quaternion();
-const _qCur = new THREE.Quaternion();
-const _qHipsModel = new THREE.Quaternion();
-const _qSpine2Model = new THREE.Quaternion();
-const _qShoulderModel = new THREE.Quaternion();
-const _qUpperModel = new THREE.Quaternion();
-const _qLowerModel = new THREE.Quaternion();
+const _qIdentity = new THREE.Quaternion();
 const _eTmp = new THREE.Euler(0, 0, 0, 'XYZ');
-const _matRootInv = new THREE.Matrix4();
-const _matBoneRel = new THREE.Matrix4();
-const _qRootInv = new THREE.Quaternion();
+const _eExtra = new THREE.Euler(0, 0, 0, 'XYZ');
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -98,22 +82,34 @@ export class LobbyEmotePlayer {
     this.quats = null;
     this.blends = null;
     this.sways = null;
-    this.refSway = { x: 0.39, y: 0.0, z: 0.0 };
 
-    // Timeline & 0ms Audio sync
+    // Timeline, audio sync & fade envelope
     this.audioEl = null;
     this.audioUrl = null;
+    this.audioGestureUnlocked = false;
     this.currentTimeSec = 0;
     this.currentFrame = 0;
     this.perfStartMs = 0;
     this.audioSynced = false;
     this.pendingAudioSync = false;
+    this.fadeInSec = 1.8;
+    this.fadeOutTailSec = 2.0;
+    this.stoppingFade = false;
+    this.stopFadeTimer = 0;
+    this.stopFadeDuration = 0.35;
+    this.stopFadeStartVol = 0;
     this._unsubMute = null;
     this._onStateChangeCb = null;
 
-    // Rig & Morph references
+    // Rig, mixer, skeleton & morph references
     this.modelRoot = null;
+    this.animationMixer = null;
+    this._savedMixerScale = 1;
     this.boneEntries = new Map();
+    this.boneEntriesLower = new Map();
+    this.coreBones = {};
+    this.boundBoneCount = 0;
+    this.skinnedMeshes = [];
     this.morphMeshes = [];
     this.morphCount = 0;
     this.fingerEntries = [];
@@ -125,7 +121,7 @@ export class LobbyEmotePlayer {
     this.smoothCursorX = 0;
     this.smoothCursorY = 0;
     this.elapsedIdle = 0;
-    this.blinkTimer = 3.4;
+    this.blinkTimer = 3.6;
     this.isBlinking = false;
     this.blinkProgress = 0;
 
@@ -190,9 +186,7 @@ export class LobbyEmotePlayer {
     const quats = new Float32Array(this.frameCount * this.boneCount * 4);
     const blends = new Float32Array(this.frameCount * this.blendCount);
     const sways = new Float32Array(this.frameCount * 3);
-
     const prevQ = new Float32Array(this.boneCount * 4);
-    let swaySumX = 0;
 
     for (let f = 0; f < this.frameCount; f++) {
       const fOff = 16 + f * frameStride;
@@ -210,7 +204,6 @@ export class LobbyEmotePlayer {
         z /= len;
         w /= len;
 
-        // Shortest-hemisphere continuity across frames
         const pIdx = b * 4;
         if (f > 0) {
           const dot = x * prevQ[pIdx] + y * prevQ[pIdx + 1] + z * prevQ[pIdx + 2] + w * prevQ[pIdx + 3];
@@ -240,24 +233,15 @@ export class LobbyEmotePlayer {
       }
 
       const swOff = bsOff + this.blendCount;
-      const sx = dv.getInt16(swOff, true) / 1000.0;
-      const sy = dv.getInt16(swOff + 2, true) / 1000.0;
-      const sz = dv.getInt16(swOff + 4, true) / 1000.0;
       const swBase = f * 3;
-      sways[swBase] = sx;
-      sways[swBase + 1] = sy;
-      sways[swBase + 2] = sz;
-      swaySumX += sx;
+      sways[swBase] = dv.getInt16(swOff, true) / 1000.0;
+      sways[swBase + 1] = dv.getInt16(swOff + 2, true) / 1000.0;
+      sways[swBase + 2] = dv.getInt16(swOff + 4, true) / 1000.0;
     }
 
     this.quats = quats;
     this.blends = blends;
     this.sways = sways;
-    this.refSway = {
-      x: this.frameCount > 0 ? swaySumX / this.frameCount : 0,
-      y: 0,
-      z: 0
-    };
     this.currentBlends = new Float32Array(this.blendCount);
   }
 
@@ -270,12 +254,15 @@ export class LobbyEmotePlayer {
     el.preload = 'auto';
     el.loop = false;
     el.muted = AudioDirector.isMuted();
-    el.volume = Math.max(0, Math.min(1, GraphicsVolume()));
+    el.volume = 0;
     el.addEventListener('ended', () => {
       this.audioSynced = false;
       this.pendingAudioSync = false;
+      this.stoppingFade = false;
+      el.volume = 0;
       if (this.mode === 'EMOTE') {
         this.mode = 'IDLE';
+        this._syncMixerPauseState();
         this._emitStateChange();
       }
     });
@@ -308,35 +295,78 @@ export class LobbyEmotePlayer {
     }
     this.audioSynced = false;
     this.pendingAudioSync = false;
+    this.stoppingFade = false;
   }
 
-  attach(modelRoot) {
+  unlockAudioGesture() {
+    this.audioGestureUnlocked = true;
+    if (!this.audioEl || this.mode === 'EMOTE') return;
+    try {
+      const wasMuted = this.audioEl.muted;
+      this.audioEl.muted = true;
+      this.audioEl.volume = 0;
+      const p = this.audioEl.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (this.mode !== 'EMOTE' && this.audioEl) {
+            this.audioEl.pause();
+            this.audioEl.currentTime = 0;
+            this.audioEl.muted = wasMuted || AudioDirector.isMuted();
+          }
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  _findBoneEntry(primaryName, fallbackNames = []) {
+    const candidates = [
+      primaryName,
+      primaryName.replace(/^mixamorig:/i, ''),
+      primaryName.startsWith('mixamorig:') ? primaryName : `mixamorig:${primaryName}`,
+      ...fallbackNames
+    ];
+    for (const c of candidates) {
+      if (!c) continue;
+      if (this.boneEntries.has(c)) return this.boneEntries.get(c);
+      const low = this.boneEntriesLower.get(c.toLowerCase());
+      if (low) return low;
+    }
+    return null;
+  }
+
+  _syncMixerPauseState() {
+    if (!this.animationMixer) return;
+    this.animationMixer.timeScale = this.mode === 'EMOTE' ? 0 : this._savedMixerScale;
+  }
+
+  attach(modelRoot, animationMixer = null) {
     this.detach();
     if (!modelRoot) return;
     this.modelRoot = modelRoot;
+    this.animationMixer = animationMixer;
+    if (animationMixer) {
+      this._savedMixerScale = Number.isFinite(animationMixer.timeScale) ? animationMixer.timeScale : 1;
+    }
     modelRoot.updateMatrixWorld(true);
 
-    _matRootInv.copy(modelRoot.matrixWorld).invert();
-    _qRootInv.setFromRotationMatrix(_matRootInv);
-
-    const byName = new Map();
     const morphMeshes = [];
+    const skinnedMeshes = [];
     const springBuckets = new Map();
 
     modelRoot.traverse((obj) => {
+      if (obj.isSkinnedMesh) {
+        skinnedMeshes.push(obj);
+      }
+
       if (obj.isBone) {
         const clean = (obj.name || '').trim();
-        byName.set(clean, obj);
-        _matBoneRel.multiplyMatrices(_matRootInv, obj.matrixWorld);
-        const relQuat = new THREE.Quaternion().setFromRotationMatrix(_matBoneRel);
-        const relDir = _upY.clone().applyQuaternion(relQuat).normalize();
-        this.boneEntries.set(clean, {
+        const entry = {
           bone: obj,
           restPos: obj.position.clone(),
-          restQuat: obj.quaternion.clone(),
-          restModelQuat: relQuat,
-          restModelDir: relDir
-        });
+          restQuat: obj.quaternion.clone()
+        };
+        this.boneEntries.set(clean, entry);
+        this.boneEntriesLower.set(clean.toLowerCase(), entry);
 
         const spMatch = SPRING_CHAIN_PREFIX_RE.exec(clean);
         if (spMatch) {
@@ -353,15 +383,26 @@ export class LobbyEmotePlayer {
 
       if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
         const d = obj.morphTargetDictionary;
-        this.morphCount = Math.max(this.morphCount, Object.keys(d).length);
+        const keys = Object.keys(d);
+        this.morphCount = Math.max(this.morphCount, keys.length);
+
+        const lockedZeroIndices = [];
+        for (let k = 0; k < keys.length; k++) {
+          const name = keys[k];
+          if (LOCKED_MOUTH_KEY_RE.test(name)) {
+            const idxVal = d[name];
+            lockedZeroIndices.push({ name, idx: idxVal });
+            obj.morphTargetInfluences[idxVal] = 0;
+          }
+        }
+
         morphMeshes.push({
           mesh: obj,
           inf: obj.morphTargetInfluences,
+          lockedZeroIndices,
           idx: {
             eyeBlinkLeft: d.eyeBlinkLeft,
             eyeBlinkRight: d.eyeBlinkRight,
-            jawOpen: d.jawOpen,
-            viseme_aa: d.viseme_aa,
             mouthSmileLeft: d.mouthSmileLeft,
             mouthSmileRight: d.mouthSmileRight,
             browInnerUp: d.browInnerUp,
@@ -376,16 +417,58 @@ export class LobbyEmotePlayer {
       }
     });
 
+    this.skinnedMeshes = skinnedMeshes;
     this.morphMeshes = morphMeshes;
-    this.fingerEntries = [];
-    for (const [binIdx, rigName, isRight, isThumb] of FINGER_BONE_MAP) {
-      const entry = this.boneEntries.get(rigName);
-      if (entry) {
-        this.fingerEntries.push({ binIdx, entry, isRight, isThumb });
-      }
+
+    // Resolve all 40 core + finger channels flexibly across rig naming variations
+    this.coreBones = {
+      hips: this._findBoneEntry('mixamorig:Hips', ['Hips']),
+      waistFlex: this._findBoneEntry('Waist_Flex', ['mixamorig:Waist_Flex']),
+      spine: this._findBoneEntry('mixamorig:Spine', ['Spine']),
+      spine1: this._findBoneEntry('mixamorig:Spine1', ['Spine1']),
+      spine2: this._findBoneEntry('mixamorig:Spine2', ['Spine2', 'Chest']),
+      chestBreath: this._findBoneEntry('Chest_Breath', ['mixamorig:Chest_Breath']),
+      neck: this._findBoneEntry('mixamorig:Neck', ['Neck']),
+      neckUpper: this._findBoneEntry('Neck_Upper', ['mixamorig:Neck_Upper']),
+      head: this._findBoneEntry('mixamorig:Head', ['Head']),
+      leftUpperArm: this._findBoneEntry('mixamorig:LeftArm', ['LeftUpperArm', 'LeftArm']),
+      leftLowerArm: this._findBoneEntry('mixamorig:LeftForeArm', ['LeftLowerArm', 'LeftForeArm']),
+      leftHand: this._findBoneEntry('mixamorig:LeftHand', ['LeftHand']),
+      rightUpperArm: this._findBoneEntry('mixamorig:RightArm', ['RightUpperArm', 'RightArm']),
+      rightLowerArm: this._findBoneEntry('mixamorig:RightForeArm', ['RightLowerArm', 'RightForeArm']),
+      rightHand: this._findBoneEntry('mixamorig:RightHand', ['RightHand'])
+    };
+
+    const coreChannelChecks = [
+      Boolean(this.coreBones.spine || this.coreBones.waistFlex),
+      Boolean(this.coreBones.spine1 || this.coreBones.spine2),
+      Boolean(this.coreBones.neck || this.coreBones.neckUpper),
+      Boolean(this.coreBones.head),
+      Boolean(this.coreBones.leftUpperArm),
+      Boolean(this.coreBones.leftLowerArm),
+      Boolean(this.coreBones.leftHand),
+      Boolean(this.coreBones.rightUpperArm),
+      Boolean(this.coreBones.rightLowerArm),
+      Boolean(this.coreBones.rightHand)
+    ];
+
+    let boundCount = 0;
+    for (const ok of coreChannelChecks) {
+      if (ok) boundCount++;
     }
 
-    // Build sorted physics chains (cap to 28 representative chains across hair/bang/ribbon/hem/lace)
+    this.fingerEntries = [];
+    for (const [binIdx, rigName, fallbacks, isRight, isThumb] of FINGER_BONE_MAP) {
+      const entry = this._findBoneEntry(rigName, fallbacks);
+      if (entry) {
+        this.fingerEntries.push({ binIdx, entry, isRight, isThumb });
+        boundCount++;
+      }
+    }
+    this.boundBoneCount = boundCount;
+    console.log(`[LobbyEmotePlayer] ${this.boundBoneCount}/${this.boneCount || 40} bones bound`);
+
+    // Cap representative spring chains for hair/ribbon/hem/lace sway
     const chains = [];
     for (const [key, segs] of springBuckets.entries()) {
       segs.sort((a, b) => a.segIdx - b.segIdx);
@@ -402,12 +485,21 @@ export class LobbyEmotePlayer {
     }
     this.springChains = chains;
     this.attached = true;
+    this._syncMixerPauseState();
   }
 
   detach() {
     this._resetRigToRest();
+    if (this.animationMixer) {
+      this.animationMixer.timeScale = this._savedMixerScale;
+      this.animationMixer = null;
+    }
     this.modelRoot = null;
     this.boneEntries.clear();
+    this.boneEntriesLower.clear();
+    this.coreBones = {};
+    this.boundBoneCount = 0;
+    this.skinnedMeshes = [];
     this.morphMeshes = [];
     this.morphCount = 0;
     this.fingerEntries = [];
@@ -429,20 +521,27 @@ export class LobbyEmotePlayer {
     for (let i = 0; i < this.morphMeshes.length; i++) {
       this.morphMeshes[i].inf.fill(0);
     }
+    for (let i = 0; i < this.skinnedMeshes.length; i++) {
+      this.skinnedMeshes[i].skeleton?.update?.();
+    }
   }
 
-  playIntroEmote() {
+  playEmote({ fadeInSec = 1.8 } = {}) {
     if (!this.loaded) return;
     AudioDirector.stopBgm();
     this.mode = 'EMOTE';
+    this.stoppingFade = false;
+    this.fadeInSec = Math.max(0.1, Number(fadeInSec) || 1.8);
+    this.fadeOutTailSec = 2.0;
     this.currentTimeSec = 0;
     this.currentFrame = 0;
     this.perfStartMs = performance.now();
     this.audioSynced = false;
+    this._syncMixerPauseState();
 
     if (this.audioEl) {
       this.audioEl.muted = AudioDirector.isMuted();
-      this.audioEl.volume = GraphicsVolume();
+      this.audioEl.volume = 0;
       try {
         this.audioEl.currentTime = 0;
       } catch (_) {}
@@ -454,7 +553,7 @@ export class LobbyEmotePlayer {
         if (playPromise && typeof playPromise.then === 'function') {
           playPromise
             .then(() => {
-              this.audioSynced = !this.audioEl.paused && !this.audioEl.muted;
+              this.audioSynced = Boolean(this.audioEl && !this.audioEl.paused && !this.audioEl.muted);
               this.pendingAudioSync = !this.audioSynced;
               this._emitStateChange();
             })
@@ -469,11 +568,15 @@ export class LobbyEmotePlayer {
     this._emitStateChange();
   }
 
+  playIntroEmote(opts) {
+    return this.playEmote(opts);
+  }
+
   syncAudioOnUserGesture() {
+    this.audioGestureUnlocked = true;
     if (!this.audioEl || this.mode !== 'EMOTE') return;
     const muted = AudioDirector.isMuted();
     this.audioEl.muted = muted;
-    this.audioEl.volume = GraphicsVolume();
     if (muted) {
       this.audioSynced = false;
       this.pendingAudioSync = true;
@@ -489,7 +592,7 @@ export class LobbyEmotePlayer {
       const p = this.audioEl.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
-          this.audioSynced = !this.audioEl.paused && !this.audioEl.muted;
+          this.audioSynced = Boolean(this.audioEl && !this.audioEl.paused && !this.audioEl.muted);
           this.pendingAudioSync = false;
           this._emitStateChange();
         }).catch(() => {});
@@ -497,31 +600,53 @@ export class LobbyEmotePlayer {
     } catch (_) {}
   }
 
-  enterIdleMode() {
+  stopEmote({ fadeOutSec = 0.35 } = {}) {
+    const wasEmote = this.mode === 'EMOTE';
     this.mode = 'IDLE';
     this.audioSynced = false;
-    if (this.audioEl) {
+    this.pendingAudioSync = false;
+    this._syncMixerPauseState();
+
+    if (this.audioEl && !this.audioEl.paused && fadeOutSec > 0.02) {
+      this.stoppingFade = true;
+      this.stopFadeTimer = 0;
+      this.stopFadeDuration = fadeOutSec;
+      this.stopFadeStartVol = this.audioEl.volume || 0;
+    } else if (this.audioEl) {
+      this.stoppingFade = false;
       try {
+        this.audioEl.volume = 0;
         this.audioEl.pause();
       } catch (_) {}
     }
-    this._emitStateChange();
+
+    if (wasEmote) {
+      this._emitStateChange();
+    }
+  }
+
+  enterIdleMode(opts = { fadeOutSec: 0 }) {
+    return this.stopEmote(opts);
   }
 
   handleTap() {
+    if (this.mode === 'IDLE') {
+      this.playEmote({ fadeInSec: 1.0 });
+      return this.mode;
+    }
     if (this.mode === 'EMOTE' && this.pendingAudioSync && !AudioDirector.isMuted()) {
       this.syncAudioOnUserGesture();
       return this.mode;
     }
-    this.playIntroEmote();
+    this.stopEmote({ fadeOutSec: 0.35 });
     return this.mode;
   }
 
   toggleEmoteIdle() {
     if (this.mode === 'EMOTE') {
-      this.enterIdleMode();
+      this.stopEmote({ fadeOutSec: 0.35 });
     } else {
-      this.playIntroEmote();
+      this.playEmote({ fadeInSec: 1.0 });
     }
     return this.mode;
   }
@@ -536,53 +661,51 @@ export class LobbyEmotePlayer {
     return out.copy(_qA).slerp(_qB, alpha).normalize();
   }
 
-  _applyDirTargetWithParent(entry, qParentModel, targetDirModel, maxAngleRad, blendRate, outAppliedModel) {
-    if (!entry) {
-      outAppliedModel.copy(qParentModel);
-      return;
-    }
-    _qDefaultModel.multiplyQuaternions(qParentModel, entry.restQuat);
-    _vDir.copy(_upY).applyQuaternion(_qDefaultModel).normalize();
-    _qSwing.setFromUnitVectors(_vDir, targetDirModel);
-
-    // Clamp world swing angle safely so shoulders/elbows stay anatomical
-    const w = clamp(_qSwing.w, -1, 1);
-    const angle = 2 * Math.acos(Math.abs(w));
-    if (angle > maxAngleRad && angle > 1e-4) {
-      const ratio = maxAngleRad / angle;
-      _qC.identity().slerp(_qSwing, ratio);
-      _qSwing.copy(_qC);
-    }
-
-    _qC.multiplyQuaternions(_qSwing, _qDefaultModel);
-    _qA.copy(qParentModel).invert();
-    _qTargetLocal.multiplyQuaternions(_qA, _qC).normalize();
-    entry.bone.quaternion.slerp(_qTargetLocal, blendRate);
-    outAppliedModel.multiplyQuaternions(qParentModel, entry.bone.quaternion);
+  _applyDeltaQuat(entry, deltaQuat, slerpT) {
+    if (!entry) return;
+    _qTargetLocal.multiplyQuaternions(entry.restQuat, deltaQuat).normalize();
+    entry.bone.quaternion.slerp(_qTargetLocal, slerpT);
   }
 
-  _applyLocalEulerDelta(entry, qParentModel, rx, ry, rz, blendRate, outAppliedModel) {
-    if (!entry) {
-      outAppliedModel.copy(qParentModel);
+  _updateAudioEnvelope(dt, remainingSec) {
+    if (!this.audioEl) return;
+
+    if (this.stoppingFade) {
+      this.stopFadeTimer += dt;
+      const ratio = clamp(1 - this.stopFadeTimer / Math.max(0.01, this.stopFadeDuration), 0, 1);
+      this.audioEl.volume = clamp(this.stopFadeStartVol * ratio, 0, 1);
+      if (ratio <= 0.005) {
+        this.stoppingFade = false;
+        this.audioEl.volume = 0;
+        try {
+          this.audioEl.pause();
+        } catch (_) {}
+      }
       return;
     }
-    _eTmp.set(rx, ry, rz, 'XYZ');
-    _qDelta.setFromEuler(_eTmp);
-    _qTargetLocal.multiplyQuaternions(entry.restQuat, _qDelta).normalize();
-    entry.bone.quaternion.slerp(_qTargetLocal, blendRate);
-    outAppliedModel.multiplyQuaternions(qParentModel, entry.bone.quaternion);
+
+    if (this.mode !== 'EMOTE') return;
+
+    const targetVol = AudioDirector.isMuted() ? 0 : getConfiguredEmoteVolume();
+    const fadeInFactor = clamp(this.currentTimeSec / Math.max(0.05, this.fadeInSec), 0, 1);
+    const fadeOutFactor =
+      remainingSec <= this.fadeOutTailSec
+        ? clamp(remainingSec / Math.max(0.05, this.fadeOutTailSec), 0, 1)
+        : 1.0;
+
+    this.audioEl.volume = clamp(targetVol * fadeInFactor * fadeOutFactor, 0, 1);
   }
 
   update(dt, dragVelY = 0) {
     if (!this.attached) return;
     const clampedDt = clamp(dt || 0.016, 0.001, 0.05);
-    const slerpT = 1 - Math.exp(-14 * clampedDt);
+    const slerpT = clamp(1 - Math.exp(-15 * clampedDt), 0.15, 0.35);
     this.elapsedIdle += clampedDt;
 
     this.smoothCursorX = THREE.MathUtils.lerp(this.smoothCursorX, this.cursorX, 1 - Math.exp(-8 * clampedDt));
     this.smoothCursorY = THREE.MathUtils.lerp(this.smoothCursorY, this.cursorY, 1 - Math.exp(-8 * clampedDt));
 
-    // Advance emote timeline locked to OGG currentTime when audio is playing cleanly
+    let tailCrossfadeRatio = 1.0;
     if (this.mode === 'EMOTE' && this.loaded && this.frameCount > 1) {
       if (this.audioEl && !this.audioEl.paused && !this.audioEl.muted && Number.isFinite(this.audioEl.currentTime)) {
         this.currentTimeSec = this.audioEl.currentTime;
@@ -593,14 +716,24 @@ export class LobbyEmotePlayer {
         this.currentTimeSec = (performance.now() - this.perfStartMs) / 1000;
       }
 
-      if (this.currentTimeSec >= this.durationSec) {
-        this.currentTimeSec = this.durationSec;
-        this.enterIdleMode();
+      const remainingSec = Math.max(0, this.durationSec - this.currentTimeSec);
+      this._updateAudioEnvelope(clampedDt, remainingSec);
+
+      // Phase 3: smoothly crossfade bones out over last 2.0s while audio fades to 0
+      if (remainingSec <= this.fadeOutTailSec) {
+        tailCrossfadeRatio = clamp(remainingSec / Math.max(0.05, this.fadeOutTailSec), 0, 1);
       }
+
+      if (remainingSec <= 0.02 || this.currentTimeSec >= this.durationSec) {
+        this.currentTimeSec = this.durationSec;
+        this.stopEmote({ fadeOutSec: 0 });
+      }
+    } else {
+      this._updateAudioEnvelope(clampedDt, 0);
     }
 
-    const targetWeight = this.mode === 'EMOTE' ? 1.0 : 0.0;
-    this.emoteWeight = THREE.MathUtils.lerp(this.emoteWeight, targetWeight, 1 - Math.exp(-6.5 * clampedDt));
+    const targetWeight = this.mode === 'EMOTE' ? tailCrossfadeRatio : 0.0;
+    this.emoteWeight = THREE.MathUtils.lerp(this.emoteWeight, targetWeight, 1 - Math.exp(-7.5 * clampedDt));
 
     const ew = this.emoteWeight;
     const iw = 1.0 - ew;
@@ -611,225 +744,200 @@ export class LobbyEmotePlayer {
     const alpha = frameFloat - f0;
     this.currentFrame = f0;
 
-    // 1. Mix Hips root & sway
-    const rootEntry = this.boneEntries.get('Root');
-    const hipsEntry = this.boneEntries.get('mixamorig:Hips');
-    const qRootModel = rootEntry ? rootEntry.restModelQuat : _qParentModel.identity();
-    _qHipsModel.copy(qRootModel);
-
+    // 1. Hips root sway (v2_clean zero-centered sway + gentle idle weight shift)
+    const hipsEntry = this.coreBones.hips;
     let hipVelX = 0;
     if (hipsEntry) {
       let dx = 0;
       let dy = 0;
       let dz = 0;
-      if (this.loaded && ew > 0.01) {
+      if (this.loaded && ew > 0.005) {
         const s0 = f0 * 3;
         const s1 = f1 * 3;
-        const sx = THREE.MathUtils.lerp(this.sways[s0], this.sways[s1], alpha);
-        const sy = THREE.MathUtils.lerp(this.sways[s0 + 1], this.sways[s1 + 1], alpha);
-        const sz = THREE.MathUtils.lerp(this.sways[s0 + 2], this.sways[s1 + 2], alpha);
-        dx = clamp((sx - this.refSway.x) * 0.08, -0.036, 0.036) * ew;
-        dy = clamp(sy * 0.022, -0.008, 0.014) * ew;
-        dz = clamp(sz, -0.012, 0.012) * ew;
+        dx = THREE.MathUtils.lerp(this.sways[s0], this.sways[s1], alpha) * ew;
+        dy = THREE.MathUtils.lerp(this.sways[s0 + 1], this.sways[s1 + 1], alpha) * ew;
+        dz = THREE.MathUtils.lerp(this.sways[s0 + 2], this.sways[s1 + 2], alpha) * ew;
       }
-      // Subtle idle weight shift
-      dx += Math.sin(this.elapsedIdle * 1.15) * 0.008 * iw;
-      dy += Math.sin(this.elapsedIdle * 2.1) * 0.003 * iw;
+      dx += Math.sin(this.elapsedIdle * 1.15) * 0.007 * iw;
+      dy += Math.sin(this.elapsedIdle * 2.15) * 0.003 * iw;
 
       hipsEntry.bone.position.set(
-        hipsEntry.restPos.x - dx,
+        hipsEntry.restPos.x + dx,
         hipsEntry.restPos.y + dy,
         hipsEntry.restPos.z + dz
       );
       hipVelX = (dx - this.prevHipX) / clampedDt;
       this.prevHipX = dx;
 
-      this._applyLocalEulerDelta(
-        hipsEntry,
-        qRootModel,
-        0,
-        clamp(dx * 1.4 + this.smoothCursorX * 0.04 * iw, -0.10, 0.10),
-        clamp(-dx * 0.7, -0.06, 0.06),
-        slerpT,
-        _qHipsModel
-      );
+      _eTmp.set(0, clamp(dx * 1.6 + this.smoothCursorX * 0.04 * iw, -0.10, 0.10), clamp(-dx * 0.9, -0.06, 0.06), 'XYZ');
+      _qDelta.setFromEuler(_eTmp);
+      this._applyDeltaQuat(hipsEntry, _qDelta, slerpT);
     }
 
-    // 2. Spine (35% Waist_Flex + 65% mixamorig:Spine) & Chest (40% Spine1 + 60% Spine2)
-    let spPitch = 0;
-    let spYaw = 0;
-    let spRoll = 0;
-    let chPitch = 0;
-    let chYaw = 0;
-    let chRoll = 0;
+    // 2. Spine (Waist_Flex 35% + Spine 65%), Chest (Spine1 40% + Spine2 60%) & Chest_Breath
+    const idleSwayZ = Math.sin(this.elapsedIdle * 1.15) * 0.022 * iw;
+    if (this.loaded && ew > 0.005) {
+      this._sampleBoneQuat(f0, f1, alpha, 0, _qC);
+      _qSplit.copy(_qIdentity).slerp(_qC, 0.35 * ew);
+      _qExtra.setFromEuler(_eExtra.set(0, 0, idleSwayZ * 0.4, 'XYZ'));
+      this._applyDeltaQuat(this.coreBones.waistFlex, _qDelta.multiplyQuaternions(_qSplit, _qExtra), slerpT);
 
-    if (this.loaded && ew > 0.01) {
-      this._sampleBoneQuat(f0, f1, alpha, 0, _qA);
-      _v1.copy(_upY).applyQuaternion(_qA);
-      _v2.copy(_unitZ).applyQuaternion(_qA);
-      spRoll = clamp(Math.atan2(-_v1.x, Math.max(0.55, _v1.y)) * 0.42, -0.22, 0.22) * ew;
-      spPitch = clamp(-_v1.z * 0.25, -0.14, 0.14) * ew;
-      spYaw = clamp(Math.atan2(_v2.x, Math.max(0.45, Math.abs(_v2.z))) * 0.35, -0.18, 0.18) * ew;
+      _qSplit.copy(_qIdentity).slerp(_qC, 0.65 * ew);
+      _qExtra.setFromEuler(_eExtra.set(0, 0, idleSwayZ * 0.6, 'XYZ'));
+      this._applyDeltaQuat(this.coreBones.spine, _qDelta.multiplyQuaternions(_qSplit, _qExtra), slerpT);
 
-      this._sampleBoneQuat(f0, f1, alpha, 1, _qA);
-      _v1.copy(_upY).applyQuaternion(_qA);
-      _v2.copy(_unitZ).applyQuaternion(_qA);
-      chRoll = clamp(Math.atan2(-_v1.x, Math.max(0.55, _v1.y)) * 0.48, -0.22, 0.22) * ew;
-      chPitch = clamp(-_v1.z * 0.28, -0.16, 0.16) * ew;
-      chYaw = clamp(Math.atan2(_v2.x, Math.max(0.45, Math.abs(_v2.z))) * 0.38, -0.22, 0.22) * ew;
+      this._sampleBoneQuat(f0, f1, alpha, 1, _qC);
+      _qSplit.copy(_qIdentity).slerp(_qC, 0.40 * ew);
+      _qExtra.setFromEuler(_eExtra.set(0, this.smoothCursorX * 0.02 * iw, -idleSwayZ * 0.25, 'XYZ'));
+      this._applyDeltaQuat(this.coreBones.spine1, _qDelta.multiplyQuaternions(_qSplit, _qExtra), slerpT);
+
+      _qSplit.copy(_qIdentity).slerp(_qC, 0.60 * ew);
+      _qExtra.setFromEuler(_eExtra.set(0, this.smoothCursorX * 0.03 * iw, -idleSwayZ * 0.35, 'XYZ'));
+      this._applyDeltaQuat(this.coreBones.spine2, _qDelta.multiplyQuaternions(_qSplit, _qExtra), slerpT);
+    } else {
+      this._applyDeltaQuat(this.coreBones.waistFlex, _qDelta.setFromEuler(_eExtra.set(0, 0, idleSwayZ * 0.4, 'XYZ')), slerpT);
+      this._applyDeltaQuat(this.coreBones.spine, _qDelta.setFromEuler(_eExtra.set(0, 0, idleSwayZ * 0.6, 'XYZ')), slerpT);
+      this._applyDeltaQuat(this.coreBones.spine1, _qDelta.setFromEuler(_eExtra.set(0, this.smoothCursorX * 0.02, -idleSwayZ * 0.25, 'XYZ')), slerpT);
+      this._applyDeltaQuat(this.coreBones.spine2, _qDelta.setFromEuler(_eExtra.set(0, this.smoothCursorX * 0.03, -idleSwayZ * 0.35, 'XYZ')), slerpT);
     }
 
-    const idleSway = Math.sin(this.elapsedIdle * 1.15) * 0.024 * iw;
-    spRoll += idleSway * 0.6;
-    chRoll -= idleSway * 0.4;
-    chYaw += this.smoothCursorX * 0.04 * iw;
+    const breathAngle = Math.sin(this.elapsedIdle * 2.15) * (0.014 * ew + 0.028 * iw);
+    this._applyDeltaQuat(this.coreBones.chestBreath, _qDelta.setFromEuler(_eTmp.set(breathAngle, 0, 0, 'XYZ')), slerpT);
 
-    _qCur.copy(_qHipsModel);
-    this._applyLocalEulerDelta(this.boneEntries.get('Waist_Flex'), _qCur, spPitch * 0.35, spYaw * 0.35, spRoll * 0.35, slerpT, _qCur);
-    this._applyLocalEulerDelta(this.boneEntries.get('mixamorig:Spine'), _qCur, spPitch * 0.65, spYaw * 0.65, spRoll * 0.65, slerpT, _qCur);
-    this._applyLocalEulerDelta(this.boneEntries.get('mixamorig:Spine1'), _qCur, chPitch * 0.40, chYaw * 0.40, chRoll * 0.40, slerpT, _qCur);
-    this._applyLocalEulerDelta(this.boneEntries.get('mixamorig:Spine2'), _qCur, chPitch * 0.60, chYaw * 0.60, chRoll * 0.60, slerpT, _qCur);
+    // 3. Neck (Neck 50% + Neck_Upper 50%) & Head (direct delta + cursor look)
+    const hdPitch = -this.smoothCursorY * 0.055;
+    const hdYaw = this.smoothCursorX * 0.105;
+    const hdRoll = Math.sin(this.elapsedIdle * 0.9) * 0.025 * iw;
 
-    _qSpine2Model.copy(_qCur);
-    const breathAngle = Math.sin(this.elapsedIdle * 2.15) * (0.014 * ew + 0.026 * iw);
-    this._applyLocalEulerDelta(this.boneEntries.get('Chest_Breath'), _qSpine2Model, breathAngle, 0, 0, slerpT, _qCur);
+    if (this.loaded && ew > 0.005) {
+      this._sampleBoneQuat(f0, f1, alpha, 2, _qC);
+      _qSplit.copy(_qIdentity).slerp(_qC, 0.5 * ew);
+      this._applyDeltaQuat(this.coreBones.neck, _qSplit, slerpT);
+      this._applyDeltaQuat(this.coreBones.neckUpper, _qSplit, slerpT);
 
-    // 3. Neck (50% Neck + 50% Neck_Upper) & Head
-    let nkPitch = 0;
-    let nkYaw = 0;
-    let nkRoll = 0;
-    let hdPitch = -this.smoothCursorY * 0.055;
-    let hdYaw = this.smoothCursorX * 0.105;
-    let hdRoll = Math.sin(this.elapsedIdle * 0.9) * 0.03 * iw;
-
-    if (this.loaded && ew > 0.01) {
-      this._sampleBoneQuat(f0, f1, alpha, 2, _qA);
-      _v1.copy(_upY).applyQuaternion(_qA);
-      nkRoll = clamp(-_v1.x * 0.32, -0.20, 0.20) * ew;
-      nkPitch = clamp(-_v1.z * 0.26, -0.18, 0.18) * ew;
-      nkYaw = clamp(-_qA.y * 0.65, -0.24, 0.24) * ew;
-
-      this._sampleBoneQuat(f0, f1, alpha, 3, _qB);
-      _v1.copy(_upY).applyQuaternion(_qB);
-      _v2.copy(_unitX).applyQuaternion(_qB);
-      hdYaw += clamp(-_v1.x * 0.36, -0.26, 0.26) * ew;
-      hdPitch += clamp((Math.abs(_v1.z) - 0.85) * -0.38, -0.16, 0.16) * ew;
-      hdRoll += clamp(Math.atan2(_v2.y, Math.max(0.45, Math.abs(_v2.x))) * 0.42, -0.22, 0.22) * ew;
+      this._sampleBoneQuat(f0, f1, alpha, 3, _qC);
+      _qSplit.copy(_qIdentity).slerp(_qC, ew);
+      _qExtra.setFromEuler(_eExtra.set(hdPitch, hdYaw, hdRoll, 'XYZ'));
+      this._applyDeltaQuat(this.coreBones.head, _qDelta.multiplyQuaternions(_qSplit, _qExtra), slerpT);
+    } else {
+      this._applyDeltaQuat(this.coreBones.neck, _qIdentity, slerpT);
+      this._applyDeltaQuat(this.coreBones.neckUpper, _qIdentity, slerpT);
+      this._applyDeltaQuat(this.coreBones.head, _qDelta.setFromEuler(_eExtra.set(hdPitch, hdYaw, hdRoll, 'XYZ')), slerpT);
     }
-
-    this._applyLocalEulerDelta(this.boneEntries.get('mixamorig:Neck'), _qCur, nkPitch * 0.5, nkYaw * 0.5, nkRoll * 0.5, slerpT, _qCur);
-    this._applyLocalEulerDelta(this.boneEntries.get('Neck_Upper'), _qCur, nkPitch * 0.5, nkYaw * 0.5, nkRoll * 0.5, slerpT, _qCur);
-    this._applyLocalEulerDelta(this.boneEntries.get('mixamorig:Head'), _qCur, hdPitch, hdYaw, hdRoll, slerpT, _qCur);
 
     const headVelYaw = (hdYaw - this.prevHeadYaw) / clampedDt;
     const headVelRoll = (hdRoll - this.prevHeadRoll) / clampedDt;
     this.prevHeadYaw = hdYaw;
     this.prevHeadRoll = hdRoll;
 
-    // 4. Arms, Forearms & Wrists (Hierarchy-accurate model-space swing delta)
-    this._updateArmChain('Left', 4, 5, 6, _qSpine2Model, f0, f1, alpha, ew, slerpT);
-    this._updateArmChain('Right', 7, 8, 9, _qSpine2Model, f0, f1, alpha, ew, slerpT);
+    // 4. Arms, Forearms & Wrists (verified v2_clean GLB axis mapping)
+    this._updateArmChain(false, 4, 5, 6, f0, f1, alpha, ew, slerpT);
+    this._updateArmChain(true, 7, 8, 9, f0, f1, alpha, ew, slerpT);
 
-    // 5. 30 Finger Bones (natural Idol curve in Idle, live RPXM curl in Emote)
+    // 5. 30 Finger Bones (-rx anatomical palmar curl)
     this._updateFingers(f0, f1, alpha, ew, slerpT);
 
-    // 6. 36 Morph Targets (1:1 RPXM blendshapes + eyeLook* cursor gaze + natural blinks)
+    // 6. Morph Targets (safe smile/blink/brow/eyeLook ONLY; jawOpen & viseme_* hard-locked at 0)
     this._updateMorphs(f0, f1, alpha, ew, clampedDt);
 
     // 7. Secondary spring-damper physics on Phys_Hair/Bang/FrontRibbon/JacketHem/SleeveLace
     this._updateSpringPhysics(clampedDt, headVelYaw, headVelRoll, hipVelX, dragVelY);
+
+    // 8. Push updated bone transforms into all SkinnedMesh skeletons
+    for (let i = 0; i < this.skinnedMeshes.length; i++) {
+      this.skinnedMeshes[i].skeleton?.update?.();
+    }
   }
 
-  _updateArmChain(side, binUpper, binLower, binHand, qSpine2Model, f0, f1, alpha, ew, slerpT) {
-    const signX = side === 'Left' ? 1 : -1;
-    const shoulderEntry = this.boneEntries.get(`mixamorig:${side}Shoulder`);
-    const upperEntry = this.boneEntries.get(`mixamorig:${side}Arm`);
-    const lowerEntry = this.boneEntries.get(`mixamorig:${side}ForeArm`);
-    const handEntry = this.boneEntries.get(`mixamorig:${side}Hand`);
+  _updateArmChain(isRight, binUpper, binLower, binHand, f0, f1, alpha, ew, slerpT) {
+    const sign = isRight ? -1 : 1;
+    const upperEntry = isRight ? this.coreBones.rightUpperArm : this.coreBones.leftUpperArm;
+    const lowerEntry = isRight ? this.coreBones.rightLowerArm : this.coreBones.leftLowerArm;
+    const handEntry = isRight ? this.coreBones.rightHand : this.coreBones.leftHand;
 
-    _qShoulderModel.copy(qSpine2Model);
-    if (shoulderEntry) {
-      _qShoulderModel.multiply(shoulderEntry.restQuat);
-    }
+    // Idle Manis relaxed arms beside waist (zero A-pose, zero torso clipping)
+    const iRx = -0.08;
+    const iRy = 0;
+    const iRz = sign * 0.28;
 
-    // Relaxed natural Idol posture (elbows tucked cleanly, forearms slightly forward — zero A-pose)
-    _v1.set(signX * 0.12, -0.97, 0.18).normalize();
-    _v2.set(signX * -0.18, -0.80, 0.57).normalize();
+    let ax = iRx;
+    let ay = iRy;
+    let az = iRz;
 
-    if (this.loaded && ew > 0.01) {
-      // Upper arm target direction (keep beside torso unless intentionally raised above chest height)
+    if (this.loaded && ew > 0.005) {
       this._sampleBoneQuat(f0, f1, alpha, binUpper, _qA);
-      _v3.copy(_upY).applyQuaternion(_qA);
-      const isRaised = _v3.y > -0.12;
-      const raiseBias = isRaised ? 0.82 : 0.34;
-      const ux = isRaised
-        ? clamp(-_v3.x, signX * 0.10, signX * 0.88)
-        : clamp(-_v3.x * 0.52, signX * 0.10, signX * 0.42);
-      const uy = isRaised ? clamp(_v3.y, -0.96, 0.85) : clamp(_v3.y - 0.38, -0.97, -0.58);
-      const uz = clamp(-_v3.z + 0.22, -0.10, 0.65);
-      _vTargetDir.set(ux, uy, uz).normalize();
-      _v1.lerpVectors(_v1, _vTargetDir, ew * raiseBias);
-      _v1.x = signX > 0 ? Math.max(_v1.x, 0.10) : Math.min(_v1.x, -0.10);
-      _v1.normalize();
+      _eTmp.setFromQuaternion(_qA, 'XYZ');
+      const eRx = _eTmp.x - 0.21;
+      const eRy = _eTmp.y * 0.55;
+      const eRz = -_eTmp.z * 0.85 + sign * 0.052;
 
-      // Forearm target direction (gently bent forward & inward so hands frame comfortably near waist)
-      this._sampleBoneQuat(f0, f1, alpha, binLower, _qB);
-      _v3.copy(_upY).applyQuaternion(_qB);
-      const fx = clamp(-_v3.x * 0.82 - signX * 0.16, -0.90, 0.90);
-      const fy = _v3.y;
-      const fz = clamp(-_v3.z + 0.48, 0.24, 0.88);
-      _vTargetDir.set(fx, fy, fz).normalize();
-      _v2.lerpVectors(_v2, _vTargetDir, ew * 0.78);
-      _v2.normalize();
+      ax = THREE.MathUtils.lerp(iRx, eRx, ew);
+      ay = THREE.MathUtils.lerp(iRy, eRy, ew);
+      az = THREE.MathUtils.lerp(iRz, eRz, ew);
     }
 
-    this._applyDirTargetWithParent(upperEntry, _qShoulderModel, _v1, 1.32, slerpT, _qUpperModel);
-
-    // Guard elbow hyperextension relative to upper arm
-    if (_v1.dot(_v2) < -0.58) {
-      _v2.addScaledVector(_v1, 0.32).normalize();
+    if (upperEntry) {
+      _qDelta.setFromEuler(_eTmp.set(ax, ay, az, 'XYZ'));
+      this._applyDeltaQuat(upperEntry, _qDelta, slerpT);
     }
 
-    this._applyDirTargetWithParent(lowerEntry, _qUpperModel, _v2, 1.85, slerpT, _qLowerModel);
+    // Forearm anatomical flexion on Christy's GLB is -rx
+    const idleBend = 0.28;
+    let bend = idleBend;
+    if (this.loaded && ew > 0.005) {
+      this._sampleBoneQuat(f0, f1, alpha, binLower, _qA);
+      _eTmp.setFromQuaternion(_qA, 'XYZ');
+      const emoteBend = clamp(Math.abs(_eTmp.y), 0, 1.58);
+      bend = THREE.MathUtils.lerp(idleBend, emoteBend, ew);
+    }
+
+    if (lowerEntry) {
+      _qDelta.setFromEuler(_eTmp.set(-bend, sign * bend * 0.14, 0, 'XYZ'));
+      this._applyDeltaQuat(lowerEntry, _qDelta, slerpT);
+    }
+
+    // Wrist expressiveness
+    const iWx = 0.04;
+    const iWy = 0;
+    const iWz = sign * -0.06;
+    let wx = iWx;
+    let wy = iWy;
+    let wz = iWz;
+    if (this.loaded && ew > 0.005) {
+      this._sampleBoneQuat(f0, f1, alpha, binHand, _qA);
+      _eTmp.setFromQuaternion(_qA, 'XYZ');
+      wx = THREE.MathUtils.lerp(iWx, clamp(_eTmp.x, -0.45, 0.45), ew);
+      wy = THREE.MathUtils.lerp(iWy, clamp(_eTmp.y * 0.8, -0.40, 0.40), ew);
+      wz = THREE.MathUtils.lerp(iWz, clamp(-_eTmp.z * 0.85, -0.45, 0.45), ew);
+    }
 
     if (handEntry) {
-      let wx = 0.04;
-      let wy = 0;
-      let wz = signX * -0.06;
-      if (this.loaded && ew > 0.01) {
-        this._sampleBoneQuat(f0, f1, alpha, binHand, _qC);
-        _v3.copy(_upY).applyQuaternion(_qC);
-        wz += clamp(-_v3.x * 0.38, -0.45, 0.45) * ew;
-        wx += clamp(-_v3.z * 0.32, -0.42, 0.42) * ew;
-        wy += clamp(_qC.y * 0.45, -0.40, 0.40) * ew;
-      }
-      this._applyLocalEulerDelta(handEntry, _qLowerModel, wx, wy, wz, slerpT, _qA);
+      _qDelta.setFromEuler(_eTmp.set(wx, wy, wz, 'XYZ'));
+      this._applyDeltaQuat(handEntry, _qDelta, slerpT);
     }
   }
 
   _updateFingers(f0, f1, alpha, ew, slerpT) {
     if (!this.fingerEntries.length) return;
     for (let i = 0; i < this.fingerEntries.length; i++) {
-      const { binIdx, entry, isRight, isThumb } = this.fingerEntries[i];
-      let curl = isThumb ? 0.16 : 0.24;
-      if (this.loaded && ew > 0.01) {
+      const { binIdx, entry, isThumb } = this.fingerEntries[i];
+      const idleCurl = isThumb ? 0.14 : 0.22;
+      let curl = idleCurl;
+      if (this.loaded && ew > 0.005) {
         this._sampleBoneQuat(f0, f1, alpha, binIdx, _qA);
-        const angle = 2 * Math.acos(clamp(Math.abs(_qA.w), 0, 1));
-        const emoteCurl = clamp(angle * 0.38, 0.05, isThumb ? 0.55 : 0.78);
-        curl = THREE.MathUtils.lerp(curl, emoteCurl, ew);
+        _eTmp.setFromQuaternion(_qA, 'XYZ');
+        const emoteCurl = clamp(Math.abs(_eTmp.x) * (isThumb ? 0.55 : 1.0), 0, 1.05);
+        curl = THREE.MathUtils.lerp(idleCurl, emoteCurl, ew);
       }
-      const dirSign = isRight ? 1 : -1;
-      const thumbSign = isThumb ? -0.75 : 1.0;
-      _qDelta.setFromAxisAngle(_unitZ, dirSign * thumbSign * curl);
-      _qTargetLocal.multiplyQuaternions(entry.restQuat, _qDelta).normalize();
-      entry.bone.quaternion.slerp(_qTargetLocal, slerpT);
+      _qDelta.setFromEuler(_eTmp.set(-curl, 0, 0, 'XYZ'));
+      this._applyDeltaQuat(entry, _qDelta, slerpT);
     }
   }
 
   _updateMorphs(f0, f1, alpha, ew, dt) {
     if (!this.morphMeshes.length) return;
 
-    // Blink scheduler for Idle mode
+    // Auto-blink every 3..5s in Idle Manis
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0 && !this.isBlinking) {
       this.isBlinking = true;
@@ -848,14 +956,13 @@ export class LobbyEmotePlayer {
 
     let bBlinkL = idleBlink;
     let bBlinkR = idleBlink;
-    let bJaw = 0;
-    let bSmileL = 0.22;
-    let bSmileR = 0.22;
-    let bBrowIn = 0.06;
-    let bBrowOutL = 0.06;
-    let bBrowOutR = 0.06;
+    let bSmileL = 0.25;
+    let bSmileR = 0.25;
+    let bBrowIn = 0.05;
+    let bBrowOutL = 0.05;
+    let bBrowOutR = 0.05;
 
-    if (this.loaded && ew > 0.01) {
+    if (this.loaded && ew > 0.005) {
       const i0 = f0 * this.blendCount;
       const i1 = f1 * this.blendCount;
       for (let k = 0; k < 8 && k < this.blendCount; k++) {
@@ -863,12 +970,11 @@ export class LobbyEmotePlayer {
       }
       bBlinkL = THREE.MathUtils.lerp(idleBlink, clamp(this.currentBlends[0], 0, 1), ew);
       bBlinkR = THREE.MathUtils.lerp(idleBlink, clamp(this.currentBlends[1], 0, 1), ew);
-      bJaw = clamp(this.currentBlends[2], 0, 0.92) * ew;
-      bSmileL = THREE.MathUtils.lerp(0.22, clamp(this.currentBlends[3], 0, 1), ew);
-      bSmileR = THREE.MathUtils.lerp(0.22, clamp(this.currentBlends[4], 0, 1), ew);
-      bBrowIn = THREE.MathUtils.lerp(0.06, clamp(this.currentBlends[5], 0, 1), ew);
-      bBrowOutL = THREE.MathUtils.lerp(0.06, clamp(this.currentBlends[6], 0, 1), ew);
-      bBrowOutR = THREE.MathUtils.lerp(0.06, clamp(this.currentBlends[7], 0, 1), ew);
+      bSmileL = THREE.MathUtils.lerp(0.25, clamp(this.currentBlends[3], 0, 1), ew);
+      bSmileR = THREE.MathUtils.lerp(0.25, clamp(this.currentBlends[4], 0, 1), ew);
+      bBrowIn = THREE.MathUtils.lerp(0.05, clamp(this.currentBlends[5], 0, 1), ew);
+      bBrowOutL = THREE.MathUtils.lerp(0.05, clamp(this.currentBlends[6], 0, 1), ew);
+      bBrowOutR = THREE.MathUtils.lerp(0.05, clamp(this.currentBlends[7], 0, 1), ew);
     }
 
     const lookRight = clamp(this.smoothCursorX, 0, 1) * 0.55;
@@ -878,11 +984,10 @@ export class LobbyEmotePlayer {
 
     const lerpRate = 1 - Math.exp(-16 * dt);
     for (let i = 0; i < this.morphMeshes.length; i++) {
-      const { inf, idx } = this.morphMeshes[i];
+      const { inf, idx, lockedZeroIndices } = this.morphMeshes[i];
+
       if (idx.eyeBlinkLeft !== undefined) inf[idx.eyeBlinkLeft] = THREE.MathUtils.lerp(inf[idx.eyeBlinkLeft] || 0, bBlinkL, lerpRate);
       if (idx.eyeBlinkRight !== undefined) inf[idx.eyeBlinkRight] = THREE.MathUtils.lerp(inf[idx.eyeBlinkRight] || 0, bBlinkR, lerpRate);
-      if (idx.jawOpen !== undefined) inf[idx.jawOpen] = THREE.MathUtils.lerp(inf[idx.jawOpen] || 0, bJaw, lerpRate);
-      if (idx.viseme_aa !== undefined) inf[idx.viseme_aa] = THREE.MathUtils.lerp(inf[idx.viseme_aa] || 0, bJaw * 0.35, lerpRate);
       if (idx.mouthSmileLeft !== undefined) inf[idx.mouthSmileLeft] = THREE.MathUtils.lerp(inf[idx.mouthSmileLeft] || 0, bSmileL, lerpRate);
       if (idx.mouthSmileRight !== undefined) inf[idx.mouthSmileRight] = THREE.MathUtils.lerp(inf[idx.mouthSmileRight] || 0, bSmileR, lerpRate);
       if (idx.browInnerUp !== undefined) inf[idx.browInnerUp] = THREE.MathUtils.lerp(inf[idx.browInnerUp] || 0, bBrowIn, lerpRate);
@@ -893,6 +998,11 @@ export class LobbyEmotePlayer {
       if (idx.eyeLookRight !== undefined) inf[idx.eyeLookRight] = THREE.MathUtils.lerp(inf[idx.eyeLookRight] || 0, lookRight, lerpRate);
       if (idx.eyeLookUp !== undefined) inf[idx.eyeLookUp] = THREE.MathUtils.lerp(inf[idx.eyeLookUp] || 0, lookUp, lerpRate);
       if (idx.eyeLookDown !== undefined) inf[idx.eyeLookDown] = THREE.MathUtils.lerp(inf[idx.eyeLookDown] || 0, lookDown, lerpRate);
+
+      // Strictly lock jawOpen and all viseme_* to 0 (no mouth interior cavity on GLB)
+      for (let z = 0; z < lockedZeroIndices.length; z++) {
+        inf[lockedZeroIndices[z].idx] = 0;
+      }
     }
   }
 
@@ -928,11 +1038,35 @@ export class LobbyEmotePlayer {
     }
   }
 
+  getMorphDebug() {
+    if (!this.morphMeshes.length) return null;
+    const { inf, idx, lockedZeroIndices } = this.morphMeshes[0];
+    let visemeMax = 0;
+    let lockedZeroMax = 0;
+    let jawVal = 0;
+    for (let z = 0; z < lockedZeroIndices.length; z++) {
+      const { name, idx: mIdx } = lockedZeroIndices[z];
+      const v = Math.abs(inf[mIdx] || 0);
+      if (v > lockedZeroMax) lockedZeroMax = v;
+      if (/^viseme_/i.test(name) && v > visemeMax) visemeMax = v;
+      if (name === 'jawOpen') jawVal = inf[mIdx] || 0;
+    }
+    return {
+      jawOpen: jawVal,
+      visemeMax,
+      lockedZeroMax,
+      mouthSmileLeft: idx.mouthSmileLeft !== undefined ? Number((inf[idx.mouthSmileLeft] || 0).toFixed(3)) : 0,
+      mouthSmileRight: idx.mouthSmileRight !== undefined ? Number((inf[idx.mouthSmileRight] || 0).toFixed(3)) : 0
+    };
+  }
+
   getState() {
+    const dbg = this.getMorphDebug();
     return {
       loaded: this.loaded,
       attached: this.attached,
       mode: this.mode,
+      emoteWeight: Number(this.emoteWeight.toFixed(3)),
       frame: this.currentFrame,
       frameCount: this.frameCount,
       fps: this.fps,
@@ -940,15 +1074,19 @@ export class LobbyEmotePlayer {
       audioTime: Number(this.currentTimeSec.toFixed(3)),
       audioSynced: this.audioSynced,
       pendingAudioSync: this.pendingAudioSync,
+      audioVolume: this.audioEl ? Number(this.audioEl.volume.toFixed(3)) : 0,
       morphCount: this.morphCount,
       springChainCount: this.springChains.length,
-      jawOpen: Number((this.currentBlends[2] || 0).toFixed(3)),
-      smileLeft: Number((this.currentBlends[3] || 0).toFixed(3))
+      boundBones: this.boundBoneCount,
+      jawOpen: dbg ? dbg.jawOpen : 0,
+      visemeMax: dbg ? dbg.visemeMax : 0,
+      lockedZeroMax: dbg ? dbg.lockedZeroMax : 0,
+      smileLeft: dbg ? dbg.mouthSmileLeft : 0
     };
   }
 }
 
-function GraphicsVolume() {
+function getConfiguredEmoteVolume() {
   try {
     const raw = localStorage.getItem('rapsonyx_settings');
     if (raw) {

@@ -27,10 +27,19 @@ async function startBoot() {
   RankSystem.loadData().catch(() => {});
 
   const splash = new SplashIntroUI();
-  const loadingScreen = new LoadingScreenUI(async () => {
-    const mod = await getEngineModule();
-    await mod.bootAndEnterLobby();
-  });
+  const loadingScreen = new LoadingScreenUI(
+    async () => {
+      const mod = await getEngineModule();
+      await mod.bootAndEnterLobby();
+    },
+    {
+      onUserGestureUnlock: () => {
+        getEngineModule()
+          .then((mod) => mod.unlockLobbyEmoteAudio?.())
+          .catch(() => {});
+      }
+    }
+  );
   window.__RAPSONYX_LOADING__ = loadingScreen;
 
   try {

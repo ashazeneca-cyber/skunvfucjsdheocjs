@@ -1,6 +1,6 @@
 {
   "format": "RPXM_v1",
-  "engine": "RTMW3D_CUDA",
+  "engine": "RAPSONYX_CHOREO_V2_CLEAN",
   "emotes": [
     {
       "id": "1000486188",

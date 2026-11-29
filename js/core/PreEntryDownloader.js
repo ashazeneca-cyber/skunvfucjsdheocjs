@@ -19,7 +19,7 @@ export const STARTER_PHASES = Object.freeze([
     label: 'Fase 1: Latar Lobby Taman & Paket Emote Interaktif',
     files: [
       { alias: 'lobby_bg_garden', bytes: 1438074 },
-      { alias: 'lobby_emotes_manifest', bytes: 2360 },
+      { alias: 'lobby_emotes_manifest', bytes: 2373 },
       { alias: 'lobby_emote_intro_bin', bytes: 615022 },
       { alias: 'lobby_emote_intro_ogg', bytes: 680274 }
     ]
@@ -33,6 +33,9 @@ export const STARTER_PHASES = Object.freeze([
     ]
   }
 ]);
+
+const EMOTE_CACHE_VERSION = 'v2_clean';
+const EMOTE_CACHE_VERSION_KEY = 'rapsonyx_emote_ver';
 
 class PreEntryDownloaderService {
   constructor() {
@@ -83,8 +86,25 @@ class PreEntryDownloaderService {
     return { ready: this.bootMediaReady, bgUrl };
   }
 
+  async _ensureEmoteV2CleanCache() {
+    if (typeof localStorage === 'undefined') return;
+    if (localStorage.getItem(EMOTE_CACHE_VERSION_KEY) === EMOTE_CACHE_VERSION) return;
+    const keysToInvalidate = [
+      AssetRegistry.resolve('lobby_emotes_manifest'),
+      AssetRegistry.resolve('lobby_emote_intro_bin'),
+      AssetRegistry.resolve('lobby_emote_intro_ogg')
+    ];
+    for (const k of keysToInvalidate) {
+      await LocalAssetCache.delete(k, { force: true }).catch(() => false);
+    }
+    try {
+      localStorage.setItem(EMOTE_CACHE_VERSION_KEY, EMOTE_CACHE_VERSION);
+    } catch (_) {}
+  }
+
   async checkStarterReady() {
     await LocalAssetCache.init();
+    await this._ensureEmoteV2CleanCache();
     const requiredKeys = this.getRequiredStarterKeys();
     const status = LocalAssetCache.getPackStatus(requiredKeys);
     this.isReady = status.complete;
@@ -126,6 +146,7 @@ class PreEntryDownloaderService {
 
     try {
       await LocalAssetCache.init();
+      await this._ensureEmoteV2CleanCache();
       const queue = [...items];
       const concurrency = 3;
 

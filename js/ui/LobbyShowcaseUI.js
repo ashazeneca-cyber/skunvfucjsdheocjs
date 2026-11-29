@@ -1,8 +1,8 @@
 /**
- * RAPSONYX MOBA-Style Luminous Frost 3D Lobby Showcase UI
- * - Default Freya stage, tap-to-smile interaction, 360° turntable drag & wheel zoom
- * - Lobby skill preview buttons (Uji S1 / S2 / ULT)
- * - Profile/Rank chip, Bio/Encyclopedia, Build 6-Slot, Private Room 6-char code & Online Wake Status
+ * RAPSONYX Ultra-Clean Half-Body 3D Lobby Controller UI
+ * - Zero cluttered roster/arena panels or floating plate on main canvas
+ * - Thin top bar, 3 compact left vertical icon buttons, 64px full-width Bottom Dock Bar
+ * - On-demand native <dialog> modals for 42 Hero Roster, Mode/Sandbox & Preparation
  */
 
 import { AssetRegistry } from '../core/AssetRegistry.js';
@@ -18,6 +18,10 @@ import {
 } from '../character/Roster42Directory.js';
 import { BATTLE_SPELLS_8, EMBLEMS_6 } from '../combat/ItemsSpellsEmblems.js';
 import { HeroDownloadModal } from './HeroDownloadModal.js';
+import { openModalDialog, closeModalDialog } from './DialogHelper.js';
+
+const SVG_PLAY_POLY = '<polygon points="6,4 20,12 6,20" />';
+const SVG_STOP_RECT = '<rect x="5" y="5" width="14" height="14" rx="2.5" />';
 
 export class LobbyShowcaseUI {
   constructor({
@@ -30,7 +34,6 @@ export class LobbyShowcaseUI {
     onTurntableDrag,
     onTurntableZoom,
     onHeroTap,
-    onTestSkill,
     onToggleEmote
   }) {
     this.onSelectHeroReady = onSelectHeroReady;
@@ -42,42 +45,62 @@ export class LobbyShowcaseUI {
     this.onTurntableDrag = onTurntableDrag;
     this.onTurntableZoom = onTurntableZoom;
     this.onHeroTap = onHeroTap;
-    this.onTestSkill = onTestSkill;
     this.onToggleEmote = onToggleEmote;
 
     this.rootEl = document.getElementById('lobby-ui');
-    this.rosterGridEl = document.getElementById('lobby-roster-grid');
-    this.searchInput = document.getElementById('lobby-hero-search');
-    this.teamFilterBtns = document.querySelectorAll('[data-team-filter]');
-    this.squadBtns = document.querySelectorAll('[data-squad-mode]');
-    this.mapListEl = document.getElementById('lobby-map-list');
-    this.atmoSelect = document.getElementById('lobby-atmo-select');
-    this.spellSelect = document.getElementById('lobby-spell-select');
-    this.emblemSelect = document.getElementById('lobby-emblem-select');
-    this.roomCodeInput = document.getElementById('lobby-room-code');
-    this.roomCreateBtn = document.getElementById('btn-room-create');
-    this.launchBtn = document.getElementById('btn-launch-game');
-    this.dmBtn = document.getElementById('btn-lobby-dm');
-    this.settingsBtn = document.getElementById('btn-lobby-settings');
-    this.profileBtn = document.getElementById('btn-lobby-profile');
-    this.profileChipBtn = document.getElementById('lobby-profile-chip');
-    this.muteBtn = document.getElementById('btn-lobby-mute');
-    this.openBuildBtn = document.getElementById('btn-open-build');
-    this.heroBioBtn = document.getElementById('btn-hero-bio');
-    this.emoteBtn = document.getElementById('btn-lobby-emote');
-    this.onlinePillEl = document.getElementById('lobby-online-pill');
+    this.dragSurfaceEl = document.getElementById('lobby-turntable-surface');
 
-    // Showcase plate elements
-    this.plateNameEl = document.getElementById('showcase-hero-name');
-    this.plateMetaEl = document.getElementById('showcase-hero-meta');
-    this.plateWeaponEl = document.getElementById('showcase-hero-weapon');
-    this.plateSkillsEl = document.getElementById('showcase-hero-skills');
+    // Top bar elements
+    this.profileChipBtn = document.getElementById('lobby-profile-chip');
     this.profileAvatarEl = document.getElementById('lobby-profile-avatar');
     this.profileNickEl = document.getElementById('lobby-profile-nick');
     this.rankIconEl = document.getElementById('lobby-rank-icon');
     this.rankNameEl = document.getElementById('lobby-rank-name');
     this.rankStarsEl = document.getElementById('lobby-rank-stars');
-    this.dragSurfaceEl = document.getElementById('lobby-turntable-surface');
+    this.onlinePillEl = document.getElementById('lobby-online-pill');
+    this.muteBtn = document.getElementById('btn-lobby-mute');
+    this.muteLabelEl = document.getElementById('lobby-mute-label');
+    this.dmBtn = document.getElementById('btn-lobby-dm');
+    this.settingsBtn = document.getElementById('btn-lobby-settings');
+    this.profileBtn = document.getElementById('btn-lobby-profile');
+
+    // Compact left strip (3 icons)
+    this.heroBioBtn = document.getElementById('btn-hero-bio');
+    this.openBuildBtn = document.getElementById('btn-open-build');
+    this.achievementsBtn = document.getElementById('btn-lobby-achievements');
+
+    // Bottom Dock Bar controls
+    this.dockPrepBtn = document.getElementById('btn-dock-prep');
+    this.dockHeroesBtn = document.getElementById('btn-dock-heroes');
+    this.dockCollectionBtn = document.getElementById('btn-dock-collection');
+    this.emoteBtn = document.getElementById('btn-lobby-emote');
+    this.emoteIconEl = document.getElementById('lobby-emote-icon');
+    this.emoteLabelEl = document.getElementById('lobby-emote-label');
+    this.dockModeBtn = document.getElementById('btn-dock-mode');
+    this.dockModeSubEl = document.getElementById('lobby-dock-mode-sub');
+    this.launchBtn = document.getElementById('btn-launch-game');
+
+    // On-demand <dialog> Modals
+    this.heroModalEl = document.getElementById('lobby-hero-modal');
+    this.heroModalCloseBtn = document.getElementById('lobby-hero-close');
+    this.heroModalActiveLabelEl = document.getElementById('lobby-hero-modal-active-label');
+    this.rosterGridEl = document.getElementById('lobby-roster-grid');
+    this.searchInput = document.getElementById('lobby-hero-search');
+    this.teamFilterBtns = document.querySelectorAll('[data-team-filter]');
+
+    this.modeModalEl = document.getElementById('lobby-mode-modal');
+    this.modeModalCloseBtn = document.getElementById('lobby-mode-close');
+    this.squadBtns = document.querySelectorAll('[data-squad-mode]');
+    this.mapListEl = document.getElementById('lobby-map-list');
+    this.atmoSelect = document.getElementById('lobby-atmo-select');
+    this.roomCodeInput = document.getElementById('lobby-room-code');
+    this.roomCreateBtn = document.getElementById('btn-room-create');
+
+    this.prepModalEl = document.getElementById('lobby-prep-modal');
+    this.prepModalCloseBtn = document.getElementById('lobby-prep-close');
+    this.spellSelect = document.getElementById('lobby-spell-select');
+    this.emblemSelect = document.getElementById('lobby-emblem-select');
+    this.prepBuildBtn = document.getElementById('btn-prep-open-build');
 
     this.heroDownloadModal = new HeroDownloadModal();
     this.selectedHeroId = 'christy';
@@ -94,6 +117,63 @@ export class LobbyShowcaseUI {
   init() {
     this.heroDownloadModal.init();
 
+    // Top bar bindings
+    if (this.dmBtn) this.dmBtn.addEventListener('click', () => this.onOpenDownloadManager?.());
+    if (this.settingsBtn) this.settingsBtn.addEventListener('click', () => this.onOpenSettings?.());
+    if (this.profileBtn) this.profileBtn.addEventListener('click', () => this.onOpenProfile?.('profile'));
+    if (this.profileChipBtn) this.profileChipBtn.addEventListener('click', () => this.onOpenProfile?.('profile'));
+
+    if (this.muteBtn) {
+      this._syncMuteLabel();
+      this.muteBtn.addEventListener('click', () => {
+        AudioDirector.toggleMute();
+        this._syncMuteLabel();
+      });
+    }
+
+    // Left vertical strip bindings
+    this.heroBioBtn?.addEventListener('click', () => this.onOpenProfile?.('bio', this.selectedHeroId));
+    this.openBuildBtn?.addEventListener('click', () => this.onOpenProfile?.('build', this.selectedHeroId));
+    this.achievementsBtn?.addEventListener('click', () => this.onOpenProfile?.('achievements', this.selectedHeroId));
+
+    // Bottom Dock Bar bindings
+    this.dockPrepBtn?.addEventListener('click', () => openModalDialog(this.prepModalEl));
+    this.dockHeroesBtn?.addEventListener('click', () => {
+      this.renderRoster();
+      this._syncActiveHeroLabel();
+      openModalDialog(this.heroModalEl);
+    });
+    this.dockCollectionBtn?.addEventListener('click', () => this.onOpenProfile?.('bio', this.selectedHeroId));
+    this.emoteBtn?.addEventListener('click', () => this.onToggleEmote?.());
+    this.dockModeBtn?.addEventListener('click', () => {
+      this.renderMaps();
+      openModalDialog(this.modeModalEl);
+    });
+
+    if (this.launchBtn) {
+      this.launchBtn.addEventListener('click', () => {
+        const roomCode = (this.roomCodeInput?.value || '').trim().toUpperCase().slice(0, 6);
+        this.onLaunchMatchOrWorld?.({
+          heroId: this.selectedHeroId,
+          mapId: this.selectedMapId,
+          squadMode: this.selectedSquadMode,
+          spellId: this.selectedSpellId,
+          emblemId: this.selectedEmblemId,
+          roomCode
+        });
+      });
+    }
+
+    // Modal close buttons
+    this.heroModalCloseBtn?.addEventListener('click', () => closeModalDialog(this.heroModalEl));
+    this.modeModalCloseBtn?.addEventListener('click', () => closeModalDialog(this.modeModalEl));
+    this.prepModalCloseBtn?.addEventListener('click', () => closeModalDialog(this.prepModalEl));
+    this.prepBuildBtn?.addEventListener('click', () => {
+      closeModalDialog(this.prepModalEl);
+      this.onOpenProfile?.('build', this.selectedHeroId);
+    });
+
+    // Hero Modal Search & Filter
     if (this.searchInput) {
       this.searchInput.addEventListener('input', () => {
         this.searchQuery = this.searchInput.value.trim().toLowerCase();
@@ -109,6 +189,7 @@ export class LobbyShowcaseUI {
       });
     });
 
+    // Mode Modal Controls
     this.squadBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedSquadMode = btn.dataset.squadMode;
@@ -122,6 +203,16 @@ export class LobbyShowcaseUI {
       });
     }
 
+    if (this.roomCreateBtn && this.roomCodeInput) {
+      this.roomCreateBtn.addEventListener('click', () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        this.roomCodeInput.value = code;
+      });
+    }
+
+    // Prep Modal Controls
     if (this.spellSelect) {
       this.spellSelect.innerHTML = BATTLE_SPELLS_8.map((s) => `<option value="${s.id}">${s.name} (CD ${s.cooldown}s)</option>`).join('');
       this.spellSelect.value = this.selectedSpellId;
@@ -140,50 +231,7 @@ export class LobbyShowcaseUI {
       });
     }
 
-    if (this.roomCreateBtn && this.roomCodeInput) {
-      this.roomCreateBtn.addEventListener('click', () => {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let code = '';
-        for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
-        this.roomCodeInput.value = code;
-      });
-    }
-
-    if (this.dmBtn) this.dmBtn.addEventListener('click', () => this.onOpenDownloadManager?.());
-    if (this.settingsBtn) this.settingsBtn.addEventListener('click', () => this.onOpenSettings?.());
-    if (this.profileBtn) this.profileBtn.addEventListener('click', () => this.onOpenProfile?.('profile'));
-    if (this.profileChipBtn) this.profileChipBtn.addEventListener('click', () => this.onOpenProfile?.('profile'));
-    if (this.openBuildBtn) this.openBuildBtn.addEventListener('click', () => this.onOpenProfile?.('build', this.selectedHeroId));
-    if (this.heroBioBtn) this.heroBioBtn.addEventListener('click', () => this.onOpenProfile?.('bio', this.selectedHeroId));
-
-    if (this.muteBtn) {
-      this._syncMuteLabel();
-      this.muteBtn.addEventListener('click', () => {
-        AudioDirector.toggleMute();
-        this._syncMuteLabel();
-      });
-    }
-
-    document.getElementById('btn-test-s1')?.addEventListener('click', () => this.onTestSkill?.('s1'));
-    document.getElementById('btn-test-s2')?.addEventListener('click', () => this.onTestSkill?.('s2'));
-    document.getElementById('btn-test-ult')?.addEventListener('click', () => this.onTestSkill?.('ult'));
-    this.emoteBtn?.addEventListener('click', () => this.onToggleEmote?.());
-
-    if (this.launchBtn) {
-      this.launchBtn.addEventListener('click', () => {
-        const roomCode = (this.roomCodeInput?.value || '').trim().toUpperCase().slice(0, 6);
-        this.onLaunchMatchOrWorld?.({
-          heroId: this.selectedHeroId,
-          mapId: this.selectedMapId,
-          squadMode: this.selectedSquadMode,
-          spellId: this.selectedSpellId,
-          emblemId: this.selectedEmblemId,
-          roomCode
-        });
-      });
-    }
-
-    // 360° Turntable Drag + Tap-to-Happy + Scroll Wheel Zoom
+    // Constrained Showcase Drag & Tap Reaction
     if (this.dragSurfaceEl) {
       let dragging = false;
       let lastX = 0;
@@ -191,7 +239,7 @@ export class LobbyShowcaseUI {
       let movedDist = 0;
 
       this.dragSurfaceEl.addEventListener('pointerdown', (e) => {
-        if (e.target.closest('button, input, select')) return;
+        if (e.target.closest('button, input, select, nav')) return;
         dragging = true;
         lastX = e.clientX;
         startX = e.clientX;
@@ -207,7 +255,7 @@ export class LobbyShowcaseUI {
       window.addEventListener('pointerup', (e) => {
         if (!dragging) return;
         dragging = false;
-        if (movedDist < 6 && !e.target.closest('button')) {
+        if (movedDist < 6 && !e.target.closest('button, nav')) {
           this.onHeroTap?.();
         }
       });
@@ -220,20 +268,36 @@ export class LobbyShowcaseUI {
     EventBus.on('profile:updated', () => this.refreshProfileChip());
 
     this.refreshProfileChip();
-    this.renderMaps();
-    this.renderRoster();
-    this.updateShowcasePlate(this.selectedHeroId);
+    this._syncModeDockLabel();
+    this._syncActiveHeroLabel();
   }
 
   _syncMuteLabel() {
-    if (!this.muteBtn) return;
-    this.muteBtn.textContent = AudioDirector.isMuted() ? 'Suara: Bisu' : 'Suara';
+    const label = AudioDirector.isMuted() ? 'Bisu' : 'Suara';
+    if (this.muteLabelEl) {
+      this.muteLabelEl.textContent = label;
+    } else if (this.muteBtn) {
+      this.muteBtn.textContent = label;
+    }
+  }
+
+  _syncModeDockLabel() {
+    if (!this.dockModeSubEl) return;
+    const m = MAP_CATALOG[this.selectedMapId];
+    this.dockModeSubEl.textContent = m ? m.name.replace(/^RAPSONYX\s+/i, '') : 'Mode';
+  }
+
+  _syncActiveHeroLabel() {
+    if (!this.heroModalActiveLabelEl) return;
+    const h = getHeroById(this.selectedHeroId);
+    const tc = TEAM_CONFIG[h.team] || TEAM_CONFIG.team_passion;
+    this.heroModalActiveLabelEl.textContent = `Aktif: ${h.name} (${tc.name})`;
   }
 
   setOnlineStatus(text, isReady = true) {
     if (!this.onlinePillEl) return;
     this.onlinePillEl.textContent = text;
-    this.onlinePillEl.style.color = isReady ? 'var(--ready-emerald)' : 'var(--text-muted)';
+    this.onlinePillEl.style.color = isReady ? '#34d399' : '#bae6fd';
   }
 
   refreshProfileChip() {
@@ -249,11 +313,14 @@ export class LobbyShowcaseUI {
   show() {
     this._syncMuteLabel();
     this.refreshProfileChip();
-    this.renderRoster();
+    this._syncModeDockLabel();
+    this._syncActiveHeroLabel();
   }
 
   hide() {
-    // Handled cleanly by SceneDirector
+    closeModalDialog(this.heroModalEl);
+    closeModalDialog(this.modeModalEl);
+    closeModalDialog(this.prepModalEl);
   }
 
   renderMaps() {
@@ -284,6 +351,7 @@ export class LobbyShowcaseUI {
         this.selectedMapId = m.id;
         GameStore.setState({ selectedArenaId: m.id });
         this.renderMaps();
+        this._syncModeDockLabel();
       });
       this.mapListEl.appendChild(btn);
     }
@@ -355,42 +423,35 @@ export class LobbyShowcaseUI {
     this.selectedHeroId = heroId;
     GameStore.setState({ selectedHeroId: heroId });
     ProfileManager.setAvatarHero(heroId);
+    this._syncActiveHeroLabel();
     this.updateShowcasePlate(heroId);
     this.renderRoster();
+    closeModalDialog(this.heroModalEl);
     if (this.onSelectHeroReady) {
       await this.onSelectHeroReady(heroId);
     }
   }
 
   updateShowcasePlate(heroId) {
-    const h = getHeroById(heroId);
-    const teamCfg = TEAM_CONFIG[h.team] || TEAM_CONFIG.team_dream;
-    if (this.plateNameEl) this.plateNameEl.textContent = h.name;
-    if (this.plateMetaEl) {
-      this.plateMetaEl.textContent = `${teamCfg.name} • ${h.roleLane}`;
-      this.plateMetaEl.style.color = teamCfg.colorHex;
-    }
-    if (this.plateWeaponEl) this.plateWeaponEl.textContent = h.weaponName;
     if (this.emoteBtn) {
-      this.emoteBtn.classList.toggle('hidden', h.id !== 'christy');
-    }
-    if (this.plateSkillsEl) {
-      const sk = ['passive', 'skill_1', 'skill_2', 'ultimate'];
-      this.plateSkillsEl.innerHTML = sk.map((slot) => {
-        const iconUrl = AssetRegistry.toCdnUrl(`assets/ui/skill_icons_672/skill_icons_672_states/ready_framed/${h.id}_${slot}.webp`);
-        const title = (h.skills[slot] || slot).replace(/"/g, '&quot;');
-        return `<img src="${iconUrl}" alt="${slot}" title="${title}" style="width:30px;height:30px;border-radius:7px;border:1.5px solid ${teamCfg.colorHex};object-fit:cover;">`;
-      }).join('');
+      this.emoteBtn.classList.toggle('hidden', heroId !== 'christy');
     }
   }
 
-  setEmoteState({ active = true, label = null } = {}) {
+  setEmoteState({ active = false, loading = false, label = null } = {}) {
     if (!this.emoteBtn) return;
-    this.emoteBtn.classList.toggle('active', Boolean(active));
-    if (label) {
-      this.emoteBtn.textContent = label;
+    this.emoteBtn.classList.toggle('active', Boolean(active) && !loading);
+    this.emoteBtn.disabled = Boolean(loading);
+
+    const text = label || (loading ? 'Memuat...' : active ? 'Stop Emote' : 'Putar Emote');
+    if (this.emoteLabelEl) {
+      this.emoteLabelEl.textContent = text;
     } else {
-      this.emoteBtn.textContent = active ? 'Emote Intro' : 'Putar Emote';
+      this.emoteBtn.textContent = text;
+    }
+
+    if (this.emoteIconEl) {
+      this.emoteIconEl.innerHTML = active ? SVG_STOP_RECT : SVG_PLAY_POLY;
     }
   }
 }

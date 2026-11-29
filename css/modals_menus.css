@@ -13,13 +13,58 @@ dialog.rap-dialog {
   box-shadow: 0 24px 60px rgba(2, 132, 199, 0.24);
   color: var(--text-primary);
   overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
 }
 
-/* Scoping flex layout strictly to open dialogs so close() works natively */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.rap-dialog {
+    transform: scale(0.95) translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.rap-dialog {
+    transition-duration: 0.1s;
+  }
+}
+
+/* Scoping flex layout strictly to open dialogs so native close() hides cleanly */
 dialog.rap-dialog[open] {
   display: flex;
   flex-direction: column;
-  animation: rapsonyxFadeIn 0.16s ease-out;
+}
+
+:is(dialog.rap-dialog[open]):where(:not([data-closing])) {
+  opacity: 1;
+}
+
+:is(dialog.rap-dialog[open]):where(:not([data-closing]))::backdrop {
+  background-color: rgba(15, 34, 58, 0.42);
+}
+
+@starting-style {
+  :is(dialog.rap-dialog[open]):where(:not([data-closing])) {
+    opacity: 0;
+  }
+  :is(dialog.rap-dialog[open]):where(:not([data-closing]))::backdrop {
+    background-color: rgba(15, 34, 58, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(dialog.rap-dialog[open]):where(:not([data-closing])) {
+    transform: scale(1) translateY(0);
+  }
+
+  @starting-style {
+    :is(dialog.rap-dialog[open]):where(:not([data-closing])) {
+      transform: scale(0.95) translateY(6px);
+    }
+  }
 }
 
 dialog.rap-dialog:modal {
@@ -27,20 +72,30 @@ dialog.rap-dialog:modal {
 }
 
 dialog.rap-dialog::backdrop {
-  background: rgba(15, 34, 58, 0.36);
+  background-color: rgba(15, 34, 58, 0);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.rap-dialog.lobby-hero-dialog {
+  width: min(900px, 95vw);
+  max-height: 86dvh;
 }
 
 .rap-modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--frost-border);
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
 }
 
 .rap-modal-title {

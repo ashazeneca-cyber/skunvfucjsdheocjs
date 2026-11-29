@@ -1,6 +1,8 @@
 /**
- * RAPSONYX Luminous Frost Loading Screen & Starter Gatekeeper
- * Uses Priority-0 bg_loading_main & bgm_loading_main from Cache/IDB while pulling Starter Pack via Dual-Route CDN
+ * RAPSONYX Minimalist Cinematic Loading Screen & Starter Gatekeeper
+ * - Uses Priority-0 bg_loading_main & bgm_loading_main while pulling Starter Pack (~33.2 MB)
+ * - Displays sleek thin progress bar during download, then reveals borderless START GAME / CLICK TO BEGIN
+ * - Bottom engine status bar shows NAI Engine status without obstructing artwork
  */
 
 import { AssetRegistry } from '../core/AssetRegistry.js';
@@ -9,32 +11,24 @@ import { PreEntryDownloader } from '../core/PreEntryDownloader.js';
 import { SceneDirector } from '../core/SceneDirector.js';
 import { enterMobileLandscapeFullscreen } from '../core/ViewportDisplayManager.js';
 
-const TIPS = [
-  { imgAlias: 'lobby_bg_garden', text: 'Lobby Showcase 3D kini hadir lebih ringan dengan model Christy Half-Body & kompresi Meshopt 2K.' },
-  { imgAlias: 'lobby_bg_garden', text: 'Ketuk Christy di panggung lobby untuk memutar ulang emote interaktif dengan sinkronisasi audio.' },
-  { imgAlias: 'lobby_bg_garden', text: 'Pilih salah satu dari 42 Hero Roster untuk mengunduh paket pertempuran full-body secara on-demand.' },
-  { imgAlias: 'lobby_bg_garden', text: 'Koordinasi Ultimate tiga faksi di Grand Colosseum membuka peluang Team Wipe beruntun.' },
-  { imgAlias: 'lobby_bg_garden', text: 'Dunia Terbuka 11.11 km terbagi menjadi 121 sektor dengan Mount & Glider langit.' },
-  { imgAlias: 'lobby_bg_garden', text: 'Seluruh paket aset yang sudah terunduh tersimpan lokal di rapsonyx-db.' }
-];
-
 export class LoadingScreenUI {
-  constructor(onEnterLobby) {
+  constructor(onEnterLobby, { onUserGestureUnlock = null } = {}) {
     this.onEnterLobby = onEnterLobby;
+    this.onUserGestureUnlock = onUserGestureUnlock;
+
     this.rootEl = document.getElementById('pre-entry-screen');
     this.bgLayerEl = document.getElementById('pre-entry-bg-layer');
     this.rapsonyxSvgEl = document.getElementById('pre-entry-rapsonyx-svg');
     this.muteBtn = document.getElementById('btn-loading-mute');
+    this.muteLabelEl = document.getElementById('loading-mute-label');
 
+    this.progressWrapEl = document.getElementById('pre-entry-progress-wrap');
     this.statusEl = document.getElementById('pre-entry-status-text');
     this.phaseEl = document.getElementById('pre-entry-phase-label');
     this.barFillEl = document.getElementById('pre-entry-progress-fill');
     this.enterBtn = document.getElementById('btn-enter-rapsonyx');
     this.retryBtn = document.getElementById('btn-retry-starter');
-    this.tipImgEl = document.getElementById('pre-entry-tip-img');
-    this.tipTextEl = document.getElementById('pre-entry-tip-text');
-    this.tipIndex = 0;
-    this.tipTimer = null;
+    this.engineTextEl = document.getElementById('pre-entry-engine-text');
   }
 
   async start(bootMedia = null) {
@@ -45,9 +39,15 @@ export class LoadingScreenUI {
       this.retryBtn.classList.add('hidden');
       this.retryBtn.textContent = 'Muat Ulang';
     }
+    if (this.progressWrapEl) {
+      this.progressWrapEl.classList.remove('hidden');
+    }
     if (this.statusEl) {
       this.statusEl.style.color = '';
       this.statusEl.textContent = 'MEMERIKSA PAKET UTAMA...';
+    }
+    if (this.engineTextEl) {
+      this.engineTextEl.textContent = 'NAI Engine • Memeriksa Aset';
     }
 
     if (this.rapsonyxSvgEl) {
@@ -64,13 +64,14 @@ export class LoadingScreenUI {
 
     if (this.enterBtn) {
       this.enterBtn.disabled = true;
+      this.enterBtn.classList.add('hidden');
       this.enterBtn.addEventListener('click', () => this._handleEnterClicked());
     }
     if (this.retryBtn) {
       this.retryBtn.addEventListener('click', () => this.startDownloadSequence());
     }
 
-    // Resolve Priority-0 background + BGM in parallel so Gatekeeper starts immediately
+    // Resolve Priority-0 backdrop + BGM in parallel so Gatekeeper starts immediately
     Promise.resolve(bootMedia?.priority2Promise || bootMedia)
       .then(async (resolved) => {
         if (this.bgLayerEl) {
@@ -88,32 +89,18 @@ export class LoadingScreenUI {
       })
       .catch(() => {});
 
-    AssetRegistry.diagnoseCdnHealth()
-      .catch(() => {})
-      .then(() => {
-        this._rotateTip();
-        this.tipTimer = window.setInterval(() => this._rotateTip(), 4200);
-      });
+    AssetRegistry.diagnoseCdnHealth().catch(() => {});
 
     await this.checkAndPrepareGate();
   }
 
   _syncMuteLabel() {
-    if (!this.muteBtn) return;
-    this.muteBtn.textContent = AudioDirector.isMuted() ? 'Suara: Bisu' : 'Suara: Nyala';
-  }
-
-  _rotateTip() {
-    const t = TIPS[this.tipIndex % TIPS.length];
-    this.tipIndex++;
-    if (this.tipImgEl) {
-      const url = AssetRegistry.toCdnUrl(t.imgAlias);
-      this.tipImgEl.onerror = () => {
-        this.tipImgEl.src = 'startup/logo%20samping.jpg';
-      };
-      this.tipImgEl.src = url;
+    const label = AudioDirector.isMuted() ? 'Suara: Bisu' : 'Suara: Nyala';
+    if (this.muteLabelEl) {
+      this.muteLabelEl.textContent = label;
+    } else if (this.muteBtn) {
+      this.muteBtn.textContent = label;
     }
-    if (this.tipTextEl) this.tipTextEl.textContent = t.text;
   }
 
   async checkAndPrepareGate() {
@@ -128,9 +115,10 @@ export class LoadingScreenUI {
 
   async startDownloadSequence() {
     if (this.retryBtn) this.retryBtn.classList.add('hidden');
+    if (this.progressWrapEl) this.progressWrapEl.classList.remove('hidden');
     if (this.enterBtn) {
       this.enterBtn.disabled = true;
-      this.enterBtn.textContent = 'MENUNGGU ASET WAJIB...';
+      this.enterBtn.classList.add('hidden');
     }
 
     try {
@@ -144,22 +132,30 @@ export class LoadingScreenUI {
           this._markReadyUI(p.totalBytes);
         } else {
           if (this.statusEl) {
-            this.statusEl.textContent = `MENGUNDUH (${dlMB} MB / ${totMB} MB — ${spd} MB/s — ${pct}%)`;
+            this.statusEl.textContent = `MENGUNDUH ${dlMB} / ${totMB} MB (${pct}% • ${spd} MB/s)`;
           }
           if (this.phaseEl) {
-            this.phaseEl.textContent = `${p.phaseLabel} • ${p.currentFile}`;
+            this.phaseEl.textContent = p.currentFile || p.phaseLabel;
           }
           if (this.barFillEl) {
             this.barFillEl.style.width = `${p.percent.toFixed(2)}%`;
           }
+          if (this.engineTextEl) {
+            this.engineTextEl.textContent = `NAI Engine • Mengunduh ${pct}%`;
+          }
         }
       });
     } catch (err) {
+      if (this.progressWrapEl) this.progressWrapEl.classList.remove('hidden');
       if (this.statusEl) {
+        this.statusEl.style.color = '#fda4af';
         this.statusEl.textContent = `KONEKSI TERPUTUS: ${err.message || 'Gagal mengunduh aset starter'}`;
       }
       if (this.phaseEl) {
         this.phaseEl.textContent = 'Klik Muat Ulang untuk melanjutkan unduhan yang tertunda.';
+      }
+      if (this.engineTextEl) {
+        this.engineTextEl.textContent = 'NAI Engine • Koneksi Terputus';
       }
       if (this.retryBtn) this.retryBtn.classList.remove('hidden');
     }
@@ -167,30 +163,31 @@ export class LoadingScreenUI {
 
   _markReadyUI(bytes) {
     const mb = (bytes / 1048576).toFixed(1);
-    if (this.statusEl) {
-      this.statusEl.textContent = `ASET SIAP (${mb} MB)`;
-      this.statusEl.style.color = '#10b981';
-    }
-    if (this.phaseEl) {
-      this.phaseEl.textContent = 'NAI Engine • Christy (Team Passion) — Half-Body Lobby';
-    }
     if (this.barFillEl) {
       this.barFillEl.style.width = '100%';
     }
-    if (this.retryBtn) this.retryBtn.classList.add('hidden');
+    if (this.progressWrapEl) {
+      this.progressWrapEl.classList.add('hidden');
+    }
+    if (this.retryBtn) {
+      this.retryBtn.classList.add('hidden');
+    }
     if (this.enterBtn) {
+      this.enterBtn.classList.remove('hidden');
       this.enterBtn.disabled = false;
-      this.enterBtn.textContent = 'MASUK KE LOBBY RAPSONYX';
+    }
+    if (this.engineTextEl) {
+      this.engineTextEl.textContent = `NAI Engine • Ready (${mb} MB)`;
     }
   }
 
   async _handleEnterClicked() {
     if (!PreEntryDownloader.isReady) return;
-    await enterMobileLandscapeFullscreen();
-    if (this.tipTimer) {
-      clearInterval(this.tipTimer);
-      this.tipTimer = null;
+    AudioDirector.unlock();
+    if (typeof this.onUserGestureUnlock === 'function') {
+      this.onUserGestureUnlock();
     }
+    await enterMobileLandscapeFullscreen();
     AudioDirector.stopLoadingBgm();
     SceneDirector.goTo('lobby');
     if (typeof this.onEnterLobby === 'function') {

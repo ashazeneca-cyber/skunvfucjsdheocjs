@@ -256,10 +256,10 @@ class LocalAssetCacheService {
     return true;
   }
 
-  async delete(key) {
+  async delete(key, { force = false } = {}) {
     await this.init();
     const meta = this.memoryIndex.get(key);
-    if (meta && meta.pinned) return false;
+    if (meta && meta.pinned && !force) return false;
     this.memoryBlobs.delete(key);
     if (this.db) {
       await new Promise((resolve) => {

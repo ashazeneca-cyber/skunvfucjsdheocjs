@@ -58,7 +58,16 @@ class RapsonyxGameApp {
     this.halfBodyYaw = 0;
     this.targetHalfBodyYaw = 0;
     this.halfBodyBoxInfo = null;
-    this.halfBodyCamConfig = { baseX: -0.025, targetY: 0.78, camZ: 2.12 };
+    this.halfBodyCamConfig = { camX: 0, targetY: 0.74, camZ: 2.02, targetX: -0.35, offscreenX: -2.2 };
+    this.entranceState = {
+      phase: 'IDLE',
+      timer: 0,
+      delaySec: 0.4,
+      slideDurationSec: 1.2,
+      startX: -2.2,
+      targetX: -0.35,
+      token: 0
+    };
     this.cursorNormX = 0;
     this.cursorNormY = 0;
     this.smoothCursorX = 0;
@@ -73,7 +82,9 @@ class RapsonyxGameApp {
     let gateBootPromise = Promise.resolve();
     if (!skipGate) {
       const splash = new SplashIntroUI();
-      this.loadingScreen = new LoadingScreenUI(() => this.enterLobby());
+      this.loadingScreen = new LoadingScreenUI(() => this.enterLobby(), {
+        onUserGestureUnlock: () => this.emotePlayer?.unlockAudioGesture?.()
+      });
       gateBootPromise = splash.playAndPrefetch().then((bootMedia) => this.loadingScreen.start(bootMedia));
     }
 
@@ -110,7 +121,7 @@ class RapsonyxGameApp {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / Math.max(1, window.innerHeight), 0.15, 2500);
-    this.camera.position.set(-0.025, 0.795, 2.12);
+    this.camera.position.set(this.halfBodyCamConfig.camX, this.halfBodyCamConfig.targetY + 0.015, this.halfBodyCamConfig.camZ);
 
     AssetRegistry.initLoaders(this.renderer);
     GraphicsPresetManager.attachRenderer(this.renderer);
@@ -124,8 +135,13 @@ class RapsonyxGameApp {
       preset: GraphicsPresetManager.activeConfig.id,
       halfBodyMode: this.isHalfBodyLobby,
       halfBodyBox: this.halfBodyBoxInfo,
+      halfBodyX: this.halfBodyRoot ? Number(this.halfBodyRoot.position.x.toFixed(3)) : null,
+      halfBodyVisible: Boolean(this.halfBodyRoot?.visible),
+      entrancePhase: this.entranceState.phase,
+      lobbyStage: window.__RAPSONYX_LOBBY_STAGE__ || null,
       backdropVisible: this.backdropLayerEl ? !this.backdropLayerEl.classList.contains('hidden') : false,
       emote: this.emotePlayer?.getState?.() || null,
+      morphDebug: this.emotePlayer?.getMorphDebug?.() || null,
       usedJSHeapMB: performance?.memory?.usedJSHeapSize
         ? Math.round(performance.memory.usedJSHeapSize / 1048576)
         : null
@@ -199,7 +215,7 @@ class RapsonyxGameApp {
     this.profileUi.init();
 
     this.lobbyUi = new LobbyShowcaseUI({
-      onSelectHeroReady: (heroId) => this.mountLobbyHero(heroId),
+      onSelectHeroReady: (heroId) => this.mountLobbyHero(heroId, { useEntrance: false }),
       onLaunchMatchOrWorld: (cfg) => this.launchGameplay(cfg),
       onAtmosphereChanged: (presetId) => this._applyLobbyAtmosphere(presetId),
       onOpenDownloadManager: () => this.downloadManager.open(),
@@ -219,7 +235,9 @@ class RapsonyxGameApp {
       },
       onHeroTap: () => {
         if (this.isHalfBodyLobby) {
-          this.emotePlayer?.handleTap?.();
+          if (this.entranceState.phase === 'DONE' || this.entranceState.phase === 'IDLE') {
+            this.emotePlayer?.handleTap?.();
+          }
         } else {
           this.choreography.triggerTapReaction(this.rigController, this.facial, this.vfxDirector);
           AudioDirector.playSfx('sfx_countdown_tick', { volume: 0.45 });
@@ -227,25 +245,18 @@ class RapsonyxGameApp {
       },
       onToggleEmote: () => {
         if (this.isHalfBodyLobby) {
+          if (this.entranceState.phase === 'WAIT_BEAT') return;
           this.emotePlayer?.toggleEmoteIdle?.();
         }
-      },
-      onTestSkill: (slot) => {
-        if (this.isHalfBodyLobby) {
-          this.emotePlayer?.handleTap?.();
-          return;
-        }
-        const h = getHeroById(this.activeHeroId);
-        const tc = TEAM_CONFIG[h.team] || TEAM_CONFIG.team_dream;
-        this.choreography.playSkillPreview(slot, this.rigController, this.facial, this.vfxDirector, tc.colorHex);
       }
     });
     this.lobbyUi.init();
 
     this.emotePlayer.onStateChange((st) => {
+      const loading = this.entranceState.phase === 'LOADING' || this.entranceState.phase === 'WAIT_BEAT';
       this.lobbyUi?.setEmoteState?.({
         active: st.mode === 'EMOTE',
-        label: st.mode === 'EMOTE' ? 'Emote Intro' : 'Putar Emote'
+        loading
       });
     });
 
@@ -373,9 +384,15 @@ class RapsonyxGameApp {
     this.scene.fog = null;
   }
 
-  _disposeHalfBodyHero() {
+  _disposeHalfBodyHero({ bumpToken = true } = {}) {
+    if (bumpToken) {
+      this.entranceState.token++;
+    }
+    this.entranceState.phase = 'IDLE';
+    this.entranceState.timer = 0;
+
     if (this.emotePlayer) {
-      this.emotePlayer.enterIdleMode();
+      this.emotePlayer.stopEmote({ fadeOutSec: 0 });
       this.emotePlayer.detach();
     }
     if (this.halfBodyRoot) {
@@ -389,14 +406,29 @@ class RapsonyxGameApp {
   }
 
   async enterLobby() {
+    const entranceToken = ++this.entranceState.token;
     this.mode = 'LOBBY';
     window.__RAPSONYX_LOBBY_RENDERED__ = false;
+    window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_0_EMPTY';
+
+    // Phase 0: Clear prior hero and show clean empty Lobby UI + sunny garden backdrop immediately
+    this._disposeHalfBodyHero({ bumpToken: false });
+    this.isHalfBodyLobby = true;
     SceneDirector.goTo('lobby');
     this.netClient.disconnect();
     this.warController.dispose();
     this.vfxDirector.dispose();
     this.inGameHud.hide();
     this.vsUi.hide();
+
+    this.lobbyUi.show();
+    this.lobbyUi.setEmoteState({ active: false, loading: true });
+
+    const { camX, targetY, camZ } = this.halfBodyCamConfig;
+    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(34);
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(camX, targetY + 0.015, camZ);
+    this.camera.lookAt(camX, targetY, 0);
 
     // Hydrate garden backdrop from cached blob if available in IDB
     AssetRegistry.getBlobUrl('lobby_bg_garden', 'image/jpeg')
@@ -419,24 +451,30 @@ class RapsonyxGameApp {
     this.activeMapId = 'lobby_terrarium';
     this.lobbyCamDist = 4.35;
     await this.worldManager.loadMap('lobby_terrarium');
-    await this.mountLobbyHero(this.activeHeroId || 'christy');
-    this._resizeRenderer();
+    if (entranceToken !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
+    await this.mountLobbyHero(this.activeHeroId || 'christy', {
+      useEntrance: true,
+      expectedToken: entranceToken
+    });
+    if (entranceToken !== this.entranceState.token || this.mode !== 'LOBBY') return;
+
+    this._resizeRenderer();
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
     } catch (_) {}
 
-    this.lobbyUi.show();
     window.__RAPSONYX_LOBBY_RENDERED__ = true;
   }
 
-  async mountLobbyHero(heroId) {
+  async mountLobbyHero(heroId, { useEntrance = false, expectedToken = null } = {}) {
     this.activeHeroId = heroId;
     const heroMeta = getHeroById(heroId);
     const teamCfg = TEAM_CONFIG[heroMeta.team] || TEAM_CONFIG.team_passion;
+    const token = expectedToken ?? ++this.entranceState.token;
 
-    // Cleanly release prior Lobby model / stand / emote
-    this._disposeHalfBodyHero();
+    // Cleanly release prior Lobby model / stand / emote without bumping external entrance token
+    this._disposeHalfBodyHero({ bumpToken: false });
     this.weaponSolver.dispose();
     this.choreography.dispose();
     if (this.rigController.container.parent) {
@@ -448,6 +486,8 @@ class RapsonyxGameApp {
       this.isHalfBodyLobby = true;
       this.halfBodyYaw = 0;
       this.targetHalfBodyYaw = 0;
+      this.entranceState.phase = useEntrance ? 'LOADING' : 'DONE';
+      this.lobbyUi?.setEmoteState?.({ active: false, loading: useEntrance });
 
       const [gltf] = await Promise.all([
         AssetRegistry.loadGLTF('hero_christy_halfbody', this.renderer, {
@@ -461,6 +501,8 @@ class RapsonyxGameApp {
               return false;
             })
       ]);
+
+      if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
       const model = gltf.scene;
       model.position.set(0, 0, 0);
@@ -519,10 +561,11 @@ class RapsonyxGameApp {
         }
       });
 
-      const { baseX, targetY, camZ } = this.halfBodyCamConfig;
+      const { camX, targetY, camZ, targetX, offscreenX } = this.halfBodyCamConfig;
       const root = new THREE.Group();
       root.name = 'RAPSONYX_CHRISTY_HALFBODY_ROOT';
-      root.position.set(baseX, 0, 0);
+      root.position.set(useEntrance ? offscreenX : targetX, 0, 0);
+      root.visible = !useEntrance;
       root.add(model);
       this.halfBodyRoot = root;
       this.scene.add(root);
@@ -533,21 +576,35 @@ class RapsonyxGameApp {
         rawHeight: Number(rawHeight.toFixed(3)),
         minY: 0,
         maxY: targetHeight,
+        targetX,
         viewportBottomY: Number((targetY - halfH).toFixed(3)),
         viewportTopY: Number((targetY + halfH).toFixed(3))
       };
 
       this.camera.fov = fovDeg;
       this.camera.updateProjectionMatrix();
-      this.camera.position.set(baseX, targetY + 0.015, camZ);
-      this.camera.lookAt(baseX, targetY, 0);
+      this.camera.position.set(camX, targetY + 0.015, camZ);
+      this.camera.lookAt(camX, targetY, 0);
 
-      this.emotePlayer.attach(model);
-      this.emotePlayer.playIntroEmote();
+      this.emotePlayer.attach(model, null);
+      this.emotePlayer.update(0.05, 0);
 
       try {
         await this.renderer.compileAsync(this.scene, this.camera);
       } catch (_) {}
+
+      if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
+
+      if (useEntrance) {
+        // Phase 1 complete: model & bones 100% compiled; wait ~0.4s natural beat before slide-in
+        this.entranceState.phase = 'WAIT_BEAT';
+        this.entranceState.timer = 0;
+        window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_1_READY';
+      } else {
+        this.entranceState.phase = 'DONE';
+        window.__RAPSONYX_LOBBY_STAGE__ = 'IDLE_MANIS';
+        this.lobbyUi?.setEmoteState?.({ active: false, loading: false });
+      }
       return;
     }
 
@@ -728,26 +785,52 @@ class RapsonyxGameApp {
     GraphicsPresetManager.recordFrame(frameMs, now);
 
     if (this.mode === 'LOBBY') {
-      if (this.isHalfBodyLobby && this.halfBodyRoot) {
-        const prevYaw = this.halfBodyYaw;
-        this.halfBodyYaw = THREE.MathUtils.lerp(this.halfBodyYaw, this.targetHalfBodyYaw, Math.min(1, dt * 10));
-        const dragVelY = (this.halfBodyYaw - prevYaw) / Math.max(0.001, dt);
-        this.halfBodyRoot.rotation.y = this.halfBodyYaw;
-
+      if (this.isHalfBodyLobby) {
+        const { camX, targetY, camZ } = this.halfBodyCamConfig;
         this.smoothCursorX = THREE.MathUtils.lerp(this.smoothCursorX, this.cursorNormX, Math.min(1, dt * 6));
         this.smoothCursorY = THREE.MathUtils.lerp(this.smoothCursorY, this.cursorNormY, Math.min(1, dt * 6));
-        const { baseX, targetY, camZ } = this.halfBodyCamConfig;
         this.camera.position.set(
-          baseX + this.smoothCursorX * 0.065,
-          targetY + 0.015 - this.smoothCursorY * 0.022,
+          camX + this.smoothCursorX * 0.055,
+          targetY + 0.015 - this.smoothCursorY * 0.02,
           camZ
         );
-        this.camera.lookAt(baseX, targetY, 0);
+        this.camera.lookAt(camX, targetY, 0);
 
         if (this.backdropLayerEl) {
           this.backdropLayerEl.style.transform = `translate3d(${(-this.smoothCursorX * 8).toFixed(1)}px, ${(-this.smoothCursorY * 5).toFixed(1)}px, 0) scale(1.03)`;
         }
-        this.emotePlayer?.update(dt, dragVelY);
+
+        if (this.halfBodyRoot) {
+          const st = this.entranceState;
+          if (st.phase === 'WAIT_BEAT') {
+            st.timer += dt;
+            if (st.timer >= st.delaySec) {
+              st.phase = 'SLIDE_IN';
+              st.timer = 0;
+              this.halfBodyRoot.visible = true;
+              this.halfBodyRoot.position.x = st.startX;
+              window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_2_ENTRANCE';
+              this.emotePlayer?.playEmote({ fadeInSec: 1.8 });
+              this.lobbyUi?.setEmoteState?.({ active: true, loading: false });
+            }
+          } else if (st.phase === 'SLIDE_IN') {
+            st.timer += dt;
+            const u = Math.min(1, st.timer / Math.max(0.05, st.slideDurationSec));
+            const eased = 1 - Math.pow(1 - u, 3);
+            this.halfBodyRoot.position.x = THREE.MathUtils.lerp(st.startX, st.targetX, eased);
+            if (u >= 1) {
+              st.phase = 'DONE';
+              this.halfBodyRoot.position.x = st.targetX;
+              window.__RAPSONYX_LOBBY_STAGE__ = 'PHASE_2_ACTIVE';
+            }
+          }
+
+          const prevYaw = this.halfBodyYaw;
+          this.halfBodyYaw = THREE.MathUtils.lerp(this.halfBodyYaw, this.targetHalfBodyYaw, Math.min(1, dt * 10));
+          const dragVelY = (this.halfBodyYaw - prevYaw) / Math.max(0.001, dt);
+          this.halfBodyRoot.rotation.y = this.halfBodyYaw;
+          this.emotePlayer?.update(dt, dragVelY);
+        }
         this.worldManager.update(dt, null);
       } else {
         this.camera.position.z = THREE.MathUtils.lerp(
@@ -833,6 +916,10 @@ class RapsonyxGameApp {
       requestAnimationFrame((t) => this._frameLoop(t));
     }
   }
+}
+
+export function unlockLobbyEmoteAudio() {
+  window.__RAPSONYX_APP__?.emotePlayer?.unlockAudioGesture?.();
 }
 
 export async function bootAndEnterLobby() {
