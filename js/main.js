@@ -58,7 +58,7 @@ class RapsonyxGameApp {
     this.halfBodyYaw = 0;
     this.targetHalfBodyYaw = 0;
     this.halfBodyBoxInfo = null;
-    this.halfBodyCamConfig = { baseX: -0.025, targetY: 0.77, camZ: 2.02 };
+    this.halfBodyCamConfig = { baseX: -0.025, targetY: 0.78, camZ: 2.12 };
     this.cursorNormX = 0;
     this.cursorNormY = 0;
     this.smoothCursorX = 0;
@@ -110,7 +110,7 @@ class RapsonyxGameApp {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / Math.max(1, window.innerHeight), 0.15, 2500);
-    this.camera.position.set(-0.025, 0.785, 2.02);
+    this.camera.position.set(-0.025, 0.795, 2.12);
 
     AssetRegistry.initLoaders(this.renderer);
     GraphicsPresetManager.attachRenderer(this.renderer);
@@ -513,8 +513,8 @@ class RapsonyxGameApp {
             if (m.normalMap) m.normalMap.colorSpace = THREE.NoColorSpace;
             if (m.roughnessMap) m.roughnessMap.colorSpace = THREE.NoColorSpace;
             if (m.metalnessMap) m.metalnessMap.colorSpace = THREE.NoColorSpace;
-            if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.22);
-            if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.48);
+            if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.10);
+            if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.68);
           }
         }
       });

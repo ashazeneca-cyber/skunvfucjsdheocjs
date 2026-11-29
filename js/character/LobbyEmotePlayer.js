@@ -752,32 +752,34 @@ export class LobbyEmotePlayer {
       _qShoulderModel.multiply(shoulderEntry.restQuat);
     }
 
-    // Relaxed natural Idol posture (never stiff A-pose)
-    _v1.set(signX * 0.22, -0.94, 0.20).normalize();
-    _v2.set(signX * 0.07, -0.89, 0.45).normalize();
+    // Relaxed natural Idol posture (elbows tucked cleanly, forearms slightly forward — zero A-pose)
+    _v1.set(signX * 0.12, -0.97, 0.18).normalize();
+    _v2.set(signX * -0.18, -0.80, 0.57).normalize();
 
     if (this.loaded && ew > 0.01) {
-      // Upper arm target direction
+      // Upper arm target direction (keep beside torso unless intentionally raised above chest height)
       this._sampleBoneQuat(f0, f1, alpha, binUpper, _qA);
       _v3.copy(_upY).applyQuaternion(_qA);
-      // Mirror X from RTMW3D capture space & blend softly toward relaxed shoulder angle unless raised high
-      const raiseBias = _v3.y > -0.1 ? 0.88 : 0.56;
-      const ux = clamp(-_v3.x, signX * 0.14, signX * 0.96);
-      const uy = clamp(_v3.y, -0.96, 0.85);
-      const uz = clamp(-_v3.z + 0.18, -0.14, 0.65);
+      const isRaised = _v3.y > -0.12;
+      const raiseBias = isRaised ? 0.82 : 0.34;
+      const ux = isRaised
+        ? clamp(-_v3.x, signX * 0.10, signX * 0.88)
+        : clamp(-_v3.x * 0.52, signX * 0.10, signX * 0.42);
+      const uy = isRaised ? clamp(_v3.y, -0.96, 0.85) : clamp(_v3.y - 0.38, -0.97, -0.58);
+      const uz = clamp(-_v3.z + 0.22, -0.10, 0.65);
       _vTargetDir.set(ux, uy, uz).normalize();
       _v1.lerpVectors(_v1, _vTargetDir, ew * raiseBias);
-      _v1.x = signX > 0 ? Math.max(_v1.x, 0.14) : Math.min(_v1.x, -0.14);
+      _v1.x = signX > 0 ? Math.max(_v1.x, 0.10) : Math.min(_v1.x, -0.10);
       _v1.normalize();
 
-      // Forearm target direction (curved softly in front of body, clamped away from piercing chest)
+      // Forearm target direction (gently bent forward & inward so hands frame comfortably near waist)
       this._sampleBoneQuat(f0, f1, alpha, binLower, _qB);
       _v3.copy(_upY).applyQuaternion(_qB);
-      const fx = -_v3.x;
+      const fx = clamp(-_v3.x * 0.82 - signX * 0.16, -0.90, 0.90);
       const fy = _v3.y;
-      const fz = clamp(-_v3.z + 0.36, 0.08, 0.84);
+      const fz = clamp(-_v3.z + 0.48, 0.24, 0.88);
       _vTargetDir.set(fx, fy, fz).normalize();
-      _v2.lerpVectors(_v2, _vTargetDir, ew);
+      _v2.lerpVectors(_v2, _vTargetDir, ew * 0.78);
       _v2.normalize();
     }
 
