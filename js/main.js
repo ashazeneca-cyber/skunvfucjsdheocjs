@@ -60,9 +60,9 @@ class RapsonyxGameApp {
     this.halfBodyBoxInfo = null;
     this.halfBodyCamConfig = {
       camX: 0,
-      camY: 1.00,
-      lookAtY: 0.77,
-      camZ: 2.08,
+      camY: 0.96,
+      lookAtY: 0.65,
+      camZ: 2.46,
       fov: 32,
       targetX: -0.35,
       offscreenX: -2.2
