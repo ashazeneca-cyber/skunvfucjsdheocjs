@@ -77,6 +77,8 @@ class ViewportDisplayManagerService {
     }
     window.addEventListener('resize', () => this.evaluateViewport(), { passive: true });
     window.addEventListener('orientationchange', () => this.evaluateViewport(), { passive: true });
+    document.addEventListener('fullscreenchange', () => this.evaluateViewport());
+    document.addEventListener('webkitfullscreenchange', () => this.evaluateViewport());
 
     // Auto-fullscreen & landscape lock on first mobile touch gesture
     if (this.isTouchDevice && !this._firstTouchHooked) {
@@ -147,7 +149,7 @@ class ViewportDisplayManagerService {
       return Math.min(68, (newVFov * 180) / Math.PI);
     }
     if (clampedAspect > 2.0) {
-      return Math.max(46, baseVerticalFov - 3);
+      return Math.max(28, baseVerticalFov - 3);
     }
     return baseVerticalFov;
   }

@@ -154,6 +154,7 @@ class GraphicsPresetManagerService {
     this.activeConfig = { ...GRAPHICS_PRESETS.MEDIUM };
     this.currentScaleFactor = 1.0;
     this.renderer = null;
+    this.lobbyLiteMode = false;
     this._listeners = new Set();
 
     // Watchdog & Telemetry state
@@ -399,8 +400,13 @@ class GraphicsPresetManagerService {
     };
 
     if (this.renderer) {
-      this.renderer.setPixelRatio(this.activeConfig.effectiveDpr);
-      this.renderer.shadowMap.enabled = this.activeConfig.shadowMapSize > 0;
+      if (this.lobbyLiteMode) {
+        this.renderer.setPixelRatio(1);
+        this.renderer.shadowMap.enabled = false;
+      } else {
+        this.renderer.setPixelRatio(this.activeConfig.effectiveDpr);
+        this.renderer.shadowMap.enabled = this.activeConfig.shadowMapSize > 0;
+      }
       this.renderer.toneMapping =
         this.activeConfig.toneMapping === 'cinematic' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
     }
@@ -423,6 +429,17 @@ class GraphicsPresetManagerService {
   getFrameBudgetMs() {
     const fps = Math.max(24, Math.min(144, Number(this.activeConfig.targetFps || this.settings.fpsLimit || 60)));
     return 1000 / fps;
+  }
+
+  setLobbyLiteMode(active) {
+    this.lobbyLiteMode = Boolean(active);
+    if (!this.renderer) return;
+    if (this.lobbyLiteMode) {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+    } else {
+      this.applyActiveConfig();
+    }
   }
 
   attachRenderer(renderer) {

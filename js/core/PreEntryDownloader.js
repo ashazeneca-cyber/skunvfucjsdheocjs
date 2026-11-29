@@ -1,7 +1,7 @@
 /**
  * RAPSONYX Pre-Entry Gatekeeper & Priority-0 Boot Prefetcher
  * - Priority-0 (during black splash): downloads bg_loading_main + bgm_loading_main into Cache/IDB
- * - Starter Pack (concurrent queue = 3): downloads ONLY Christy Half-Body (~30.6 MB), latarlobby.jpg & emote bundle (~1.2 MB)
+ * - Starter Pack (concurrent queue = 3): downloads ONLY Christy Half-Body (~1.93 MB, 45k tris), latarlobby.jpg & emote bundle (~1.3 MB)
  * - Keeps all 42 full-body hero packs strictly on-demand; 0% voice-over
  */
 
@@ -28,12 +28,14 @@ export const STARTER_PHASES = Object.freeze([
     id: 'phase_christy_halfbody',
     label: 'Fase 2: Christy (Team Passion) — Half-Body Lobby',
     files: [
-      { alias: 'hero_christy_halfbody', bytes: 32077392 },
-      { alias: 'hero_christy_halfbody_manifest', bytes: 11794, optional: true }
+      { alias: 'hero_christy_halfbody', bytes: 2026244 },
+      { alias: 'hero_christy_halfbody_manifest', bytes: 11840, optional: true }
     ]
   }
 ]);
 
+const STARTER_CACHE_VERSION = '45k_v2';
+const STARTER_CACHE_VERSION_KEY = 'rapsonyx_starter_ver';
 const EMOTE_CACHE_VERSION = 'v2_clean';
 const EMOTE_CACHE_VERSION_KEY = 'rapsonyx_emote_ver';
 
@@ -86,10 +88,12 @@ class PreEntryDownloaderService {
     return { ready: this.bootMediaReady, bgUrl };
   }
 
-  async _ensureEmoteV2CleanCache() {
+  async _ensureStarterCacheVersion() {
     if (typeof localStorage === 'undefined') return;
-    if (localStorage.getItem(EMOTE_CACHE_VERSION_KEY) === EMOTE_CACHE_VERSION) return;
+    if (localStorage.getItem(STARTER_CACHE_VERSION_KEY) === STARTER_CACHE_VERSION) return;
     const keysToInvalidate = [
+      AssetRegistry.resolve('hero_christy_halfbody'),
+      AssetRegistry.resolve('hero_christy_halfbody_manifest'),
       AssetRegistry.resolve('lobby_emotes_manifest'),
       AssetRegistry.resolve('lobby_emote_intro_bin'),
       AssetRegistry.resolve('lobby_emote_intro_ogg')
@@ -98,13 +102,14 @@ class PreEntryDownloaderService {
       await LocalAssetCache.delete(k, { force: true }).catch(() => false);
     }
     try {
+      localStorage.setItem(STARTER_CACHE_VERSION_KEY, STARTER_CACHE_VERSION);
       localStorage.setItem(EMOTE_CACHE_VERSION_KEY, EMOTE_CACHE_VERSION);
     } catch (_) {}
   }
 
   async checkStarterReady() {
     await LocalAssetCache.init();
-    await this._ensureEmoteV2CleanCache();
+    await this._ensureStarterCacheVersion();
     const requiredKeys = this.getRequiredStarterKeys();
     const status = LocalAssetCache.getPackStatus(requiredKeys);
     this.isReady = status.complete;
@@ -146,7 +151,7 @@ class PreEntryDownloaderService {
 
     try {
       await LocalAssetCache.init();
-      await this._ensureEmoteV2CleanCache();
+      await this._ensureStarterCacheVersion();
       const queue = [...items];
       const concurrency = 3;
 

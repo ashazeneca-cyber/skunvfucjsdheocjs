@@ -352,6 +352,13 @@ function isLocalStaticAsset(relPath) {
   return relPath.startsWith('startup/') || relPath.startsWith('data/');
 }
 
+const HALFBODY_CACHE_BUST = '45k_v2';
+
+function withCacheBust(url, relPath) {
+  if (!relPath || !relPath.startsWith('halfbody/')) return url;
+  return url.includes('?') ? `${url}&v=${HALFBODY_CACHE_BUST}` : `${url}?v=${HALFBODY_CACHE_BUST}`;
+}
+
 function isHeavyWorldChunk(relPath) {
   return (
     relPath.startsWith('assets/world_11km/04_modular/') ||
@@ -396,9 +403,9 @@ class AssetRegistryService {
       return rel;
     }
     if (isHeavyWorldChunk(rel) || this._preferBackendRoute) {
-      return toBackendUrl(rel);
+      return withCacheBust(toBackendUrl(rel), rel);
     }
-    return `${CDN_BASE_URL}/${rel}`;
+    return withCacheBust(`${CDN_BASE_URL}/${rel}`, rel);
   }
 
   resolveFetchUrls(aliasOrPath) {
@@ -406,8 +413,8 @@ class AssetRegistryService {
     if (isLocalStaticAsset(rel)) {
       return [rel, `${BACKEND_ORIGIN}/${rel}`];
     }
-    const primaryCdn = `${CDN_BASE_URL}/${rel}`;
-    const hfProxy = toBackendUrl(rel);
+    const primaryCdn = withCacheBust(`${CDN_BASE_URL}/${rel}`, rel);
+    const hfProxy = withCacheBust(toBackendUrl(rel), rel);
     if (isHeavyWorldChunk(rel) || this._preferBackendRoute) {
       return [hfProxy, primaryCdn];
     }
@@ -658,7 +665,7 @@ class AssetRegistryService {
   async loadGLTF(aliasOrPath, renderer = null, options = {}) {
     const loader = await this.initLoaders(renderer);
     const rel = this.resolve(aliasOrPath);
-    const buf = await this.fetchAssetArrayBuffer(rel, {
+    let buf = await this.fetchAssetArrayBuffer(rel, {
       saveToCache: true,
       ...options
     });
@@ -667,11 +674,15 @@ class AssetRegistryService {
         buf,
         `${CDN_BASE_URL}/`,
         (gltf) => {
+          buf = null;
           const maxTex = options.maxTextureSize || (typeof window !== 'undefined' && window.__RAPSONYX_MAX_TEX_SIZE__) || 1024;
           if (gltf?.scene) this.optimizeSceneTextures(gltf.scene, maxTex);
           resolve(gltf);
         },
-        reject
+        (err) => {
+          buf = null;
+          reject(err);
+        }
       );
     });
   }

@@ -60,9 +60,10 @@ class RapsonyxGameApp {
     this.halfBodyBoxInfo = null;
     this.halfBodyCamConfig = {
       camX: 0,
-      camY: 0.96,
-      lookAtY: 0.65,
-      camZ: 2.46,
+      camY: 1.08,
+      lookAtY: 0.69,
+      baseCamZ: 2.58,
+      camZ: 2.58,
       fov: 32,
       targetX: -0.35,
       offscreenX: -2.2
@@ -80,9 +81,16 @@ class RapsonyxGameApp {
     this.cursorNormY = 0;
     this.smoothCursorX = 0;
     this.smoothCursorY = 0;
+    this._lastBackdropTx = '';
     this.lastRenderStamp = 0;
     this.fixedAccumulator = 0;
     this.lastFrameTime = performance.now();
+    this._rafRunning = false;
+    this._rafId = null;
+    this._boundFrameTick = (t) => {
+      if (!this._rafRunning) return;
+      this._frameLoop(t);
+    };
   }
 
   async boot({ skipGate = false } = {}) {
@@ -137,10 +145,16 @@ class RapsonyxGameApp {
     window.__RAPSONYX_PERF__ = () => ({
       memory: this.renderer?.info?.memory || null,
       render: this.renderer?.info?.render || null,
+      triangles: this.renderer?.info?.render?.triangles || 0,
       fps: GraphicsPresetManager.fps,
       avgFrameMs: Math.round(GraphicsPresetManager.avgFrameMs * 10) / 10,
       pixelRatio: this.renderer?.getPixelRatio?.(),
       preset: GraphicsPresetManager.activeConfig.id,
+      rafLoops: this._rafRunning ? 1 : 0,
+      fov: this.camera ? Number(this.camera.fov.toFixed(2)) : null,
+      camY: this.camera ? Number(this.camera.position.y.toFixed(3)) : null,
+      lookAtY: this.isHalfBodyLobby ? this.halfBodyCamConfig.lookAtY : null,
+      camZ: this.camera ? Number(this.camera.position.z.toFixed(3)) : null,
       halfBodyMode: this.isHalfBodyLobby,
       halfBodyBox: this.halfBodyBoxInfo,
       halfBodyX: this.halfBodyRoot ? Number(this.halfBodyRoot.position.x.toFixed(3)) : null,
@@ -346,28 +360,73 @@ class RapsonyxGameApp {
     // 6. Await Strict Pre-Entry Gatekeeper completion
     await gateBootPromise;
 
-    // Start frame loop
+    // Start single guarded frame loop
+    this._startRenderLoop();
+  }
+
+  _startRenderLoop() {
+    if (this._rafRunning) return;
+    this._rafRunning = true;
     this.lastFrameTime = performance.now();
-    requestAnimationFrame((t) => this._frameLoop(t));
+    this._rafId = requestAnimationFrame(this._boundFrameTick);
+  }
+
+  _applyHalfBodyCamera(w = window.innerWidth, h = Math.max(1, window.innerHeight)) {
+    if (!this.camera) return;
+    const cfg = this.halfBodyCamConfig;
+    const aspect = w / Math.max(1, h);
+    const effectiveCamZ = aspect < 1.35 ? cfg.baseCamZ * (1.35 / Math.max(0.85, aspect)) : cfg.baseCamZ;
+    cfg.camZ = Number(effectiveCamZ.toFixed(3));
+    this.camera.aspect = aspect;
+    // Lock vertical FOV strictly constant in Half-Body Lobby (anti-zoom on F11 / Mobile fullscreen)
+    this.camera.fov = cfg.fov;
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(
+      cfg.camX + this.smoothCursorX * 0.045,
+      cfg.camY + this.smoothCursorY * 0.018,
+      effectiveCamZ
+    );
+    this.camera.lookAt(cfg.camX, cfg.lookAtY, 0);
+
+    if (this.halfBodyBoxInfo) {
+      const pitchRad = Math.atan2(cfg.camY - cfg.lookAtY, effectiveCamZ);
+      const halfFovRad = THREE.MathUtils.degToRad(cfg.fov * 0.5);
+      this.halfBodyBoxInfo.viewportBottomY = Number((cfg.camY - effectiveCamZ * Math.tan(pitchRad + halfFovRad)).toFixed(3));
+      this.halfBodyBoxInfo.viewportTopY = Number((cfg.camY + effectiveCamZ * Math.tan(halfFovRad - pitchRad)).toFixed(3));
+      this.halfBodyBoxInfo.fov = cfg.fov;
+      this.halfBodyBoxInfo.camZ = cfg.camZ;
+    }
   }
 
   _resizeRenderer() {
     const w = window.innerWidth;
     const h = Math.max(1, window.innerHeight);
-    const scale = GraphicsPresetManager.activeConfig.renderScale || 1.0;
-    const isLite = GraphicsPresetManager.activeConfig.id === 'LOW' || GraphicsPresetManager.settings.batterySaver;
-    const maxDpr = isLite ? 1.0 : GraphicsPresetManager.activeConfig.id === 'ULTRA' ? 1.5 : 1.25;
-    const dpr = this.mode === 'LOBBY'
-      ? Math.min(window.devicePixelRatio || 1, isLite ? 1.0 : 1.25)
-      : Math.max(0.65, Math.min(window.devicePixelRatio || 1, maxDpr) * Math.min(scale, 1.15));
+    if (this.mode === 'LOBBY') {
+      GraphicsPresetManager.setLobbyLiteMode(true);
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(w, h, false);
+      this.renderer.shadowMap.enabled = false;
+      if (this.isHalfBodyLobby) {
+        this._applyHalfBodyCamera(w, h);
+      } else {
+        this.camera.aspect = w / h;
+        this.camera.fov = ViewportDisplayManager.getAdaptiveFov(42);
+        this.camera.updateProjectionMatrix();
+      }
+    } else {
+      GraphicsPresetManager.setLobbyLiteMode(false);
+      const scale = GraphicsPresetManager.activeConfig.renderScale || 1.0;
+      const isLite = GraphicsPresetManager.activeConfig.id === 'LOW' || GraphicsPresetManager.settings.batterySaver;
+      const maxDpr = isLite ? 1.0 : GraphicsPresetManager.activeConfig.id === 'ULTRA' ? 1.5 : 1.25;
+      const dpr = Math.max(0.65, Math.min(window.devicePixelRatio || 1, maxDpr) * Math.min(scale, 1.15));
 
-    this.renderer.setPixelRatio(dpr);
-    this.renderer.setSize(w, h, false);
-    this.renderer.shadowMap.enabled = this.mode === 'PLAYING' && GraphicsPresetManager.activeConfig.shadows !== 'blob';
-    this.camera.aspect = w / h;
-    const targetFov = this.mode === 'LOBBY' ? (this.isHalfBodyLobby ? this.halfBodyCamConfig.fov : 42) : 58;
-    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(targetFov);
-    this.camera.updateProjectionMatrix();
+      this.renderer.setPixelRatio(dpr);
+      this.renderer.setSize(w, h, false);
+      this.renderer.shadowMap.enabled = this.mode === 'PLAYING' && GraphicsPresetManager.activeConfig.shadows !== 'blob';
+      this.camera.aspect = w / h;
+      this.camera.fov = ViewportDisplayManager.getAdaptiveFov(58);
+      this.camera.updateProjectionMatrix();
+    }
 
     if (this.postfx) {
       this.postfx.configure({
@@ -448,11 +507,10 @@ class RapsonyxGameApp {
     this.lobbyUi.show();
     this.lobbyUi.setEmoteState({ active: false, loading: true });
 
-    const { camX, camY, lookAtY, camZ, fov } = this.halfBodyCamConfig;
-    this.camera.fov = ViewportDisplayManager.getAdaptiveFov(fov);
-    this.camera.updateProjectionMatrix();
-    this.camera.position.set(camX, camY, camZ);
-    this.camera.lookAt(camX, lookAtY, 0);
+    GraphicsPresetManager.setLobbyLiteMode(true);
+    this.renderer.setPixelRatio(1);
+    this.renderer.shadowMap.enabled = false;
+    this._applyHalfBodyCamera();
 
     // Hydrate garden backdrop from cached blob if available in IDB
     AssetRegistry.getBlobUrl('lobby_bg_garden', 'image/jpeg')
@@ -516,7 +574,7 @@ class RapsonyxGameApp {
       const [gltf] = await Promise.all([
         AssetRegistry.loadGLTF('hero_christy_halfbody', this.renderer, {
           cachePackId: 'starter_pack',
-          maxTextureSize: 2048
+          maxTextureSize: 1024
         }),
         this.emotePlayer.loaded
           ? Promise.resolve(true)
@@ -529,6 +587,7 @@ class RapsonyxGameApp {
       if (token !== this.entranceState.token || this.mode !== 'LOBBY') return;
 
       const model = gltf.scene;
+      this.emotePlayer.optimizeHalfBodyRig(model);
       model.position.set(0, 0, 0);
       model.rotation.set(0, 0, 0);
       model.scale.set(1, 1, 1);
@@ -593,7 +652,7 @@ class RapsonyxGameApp {
         }
       });
 
-      const { camX, camY, lookAtY, camZ, fov, targetX, offscreenX } = this.halfBodyCamConfig;
+      const { targetX, offscreenX } = this.halfBodyCamConfig;
       const root = new THREE.Group();
       root.name = 'RAPSONYX_CHRISTY_HALFBODY_ROOT';
       root.position.set(useEntrance ? offscreenX : targetX, 0, 0);
@@ -602,22 +661,17 @@ class RapsonyxGameApp {
       this.halfBodyRoot = root;
       this.scene.add(root);
 
-      const fovDeg = ViewportDisplayManager.getAdaptiveFov(fov);
-      const pitchRad = Math.atan2(camY - lookAtY, camZ);
-      const halfFovRad = THREE.MathUtils.degToRad(fovDeg * 0.5);
       this.halfBodyBoxInfo = {
         rawHeight: Number(rawHeight.toFixed(3)),
         minY: 0,
         maxY: targetHeight,
         targetX,
-        viewportBottomY: Number((camY - camZ * Math.tan(pitchRad + halfFovRad)).toFixed(3)),
-        viewportTopY: Number((camY + camZ * Math.tan(halfFovRad - pitchRad)).toFixed(3))
+        viewportBottomY: 0,
+        viewportTopY: 0,
+        fov: this.halfBodyCamConfig.fov,
+        camZ: this.halfBodyCamConfig.camZ
       };
-
-      this.camera.fov = fovDeg;
-      this.camera.updateProjectionMatrix();
-      this.camera.position.set(camX, camY, camZ);
-      this.camera.lookAt(camX, lookAtY, 0);
+      this._applyHalfBodyCamera();
 
       this.emotePlayer.attach(model, null);
       this.emotePlayer.update(0.05, 0);
@@ -682,6 +736,7 @@ class RapsonyxGameApp {
     this.lobbyUi.hide();
     this._disposeHalfBodyHero();
     this.isHalfBodyLobby = false;
+    GraphicsPresetManager.setLobbyLiteMode(false);
     if (this.backdropLayerEl) this.backdropLayerEl.style.filter = 'none';
     SceneDirector.goTo('match_loading');
     this.choreography.dispose();
@@ -799,13 +854,13 @@ class RapsonyxGameApp {
     // Pause 3D rendering gracefully while mobile screen is locked in Portrait guard
     if (ViewportDisplayManager.renderPaused || document.hidden) {
       this.lastFrameTime = now;
-      requestAnimationFrame((t) => this._frameLoop(t));
+      if (this._rafRunning) this._rafId = requestAnimationFrame(this._boundFrameTick);
       return;
     }
 
     const budgetMs = GraphicsPresetManager.getFrameBudgetMs();
     if (budgetMs > 18 && this.lastRenderStamp && now - this.lastRenderStamp < budgetMs * 0.92) {
-      requestAnimationFrame((t) => this._frameLoop(t));
+      if (this._rafRunning) this._rafId = requestAnimationFrame(this._boundFrameTick);
       return;
     }
     this.lastRenderStamp = now;
@@ -830,7 +885,11 @@ class RapsonyxGameApp {
         this.camera.lookAt(camX, lookAtY, 0);
 
         if (this.backdropLayerEl) {
-          this.backdropLayerEl.style.transform = `translate3d(${(-this.smoothCursorX * 7).toFixed(1)}px, ${(this.smoothCursorY * 4).toFixed(1)}px, 0) scale(1.03)`;
+          const tx = `${(-this.smoothCursorX * 7).toFixed(1)}px,${(this.smoothCursorY * 4).toFixed(1)}px`;
+          if (tx !== this._lastBackdropTx) {
+            this._lastBackdropTx = tx;
+            this.backdropLayerEl.style.transform = `translate3d(${tx},0) scale(1.03)`;
+          }
         }
 
         if (this.halfBodyRoot) {
@@ -877,7 +936,7 @@ class RapsonyxGameApp {
     } else if (this.mode === 'PLAYING') {
       if (this.vfxDirector.consumeHitstop(dt)) {
         this.postfx.render();
-        requestAnimationFrame((t) => this._frameLoop(t));
+        if (this._rafRunning) this._rafId = requestAnimationFrame(this._boundFrameTick);
         return;
       }
 
@@ -938,18 +997,12 @@ class RapsonyxGameApp {
       });
     }
 
-    const renderStart = performance.now();
     if (this.mode === 'LOBBY') {
       this.renderer.render(this.scene, this.camera);
     } else {
       this.postfx.render();
     }
-    const renderElapsed = performance.now() - renderStart;
-    if (renderElapsed > 250) {
-      window.setTimeout(() => requestAnimationFrame((t) => this._frameLoop(t)), 120);
-    } else {
-      requestAnimationFrame((t) => this._frameLoop(t));
-    }
+    if (this._rafRunning) this._rafId = requestAnimationFrame(this._boundFrameTick);
   }
 }
 

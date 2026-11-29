@@ -1,6 +1,6 @@
 /**
  * RAPSONYX Minimalist Cinematic Loading Screen & Starter Gatekeeper
- * - Uses Priority-0 bg_loading_main & bgm_loading_main while pulling Starter Pack (~33.2 MB)
+ * - Uses Priority-0 bg_loading_main & bgm_loading_main while pulling Starter Pack (~4.6 MB)
  * - Displays sleek thin progress bar during download, then reveals borderless START GAME / CLICK TO BEGIN
  * - Bottom engine status bar shows NAI Engine status without obstructing artwork
  */
